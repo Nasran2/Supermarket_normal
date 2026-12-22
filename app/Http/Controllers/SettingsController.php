@@ -27,10 +27,11 @@ class SettingsController extends Controller
         $fields = config('pos.'.$group);
         abort_if($group === 'customer_tax' && ! config('features.customer_tax'), 404);
         abort_if($group === 'branding' && ! Branding::enabled(), 404);
+        abort_if($group === 'partners' && ! \App\Support\Partners::enabled(), 404);
         abort_if($group === 'expiry' && ! Expiry::enabled(), 404);
         abort_unless($fields, 404);
         abort_unless(auth()->user()->hasPermission(match ($group) {
-            'customer_tax' => 'settings.business','branding' => 'settings.business','expiry' => 'expiry.manage_settings','stock' => 'settings.stock','system' => 'settings.system',default => 'settings.'.$group
+            'partners' => 'partners.manage_settings','customer_tax' => 'settings.business','branding' => 'settings.business','expiry' => 'expiry.manage_settings','stock' => 'settings.stock','system' => 'settings.system',default => 'settings.'.$group
         }), 403);
         if (! config('features.barcode')) {
             unset($fields['barcode_enabled']);

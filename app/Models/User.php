@@ -69,6 +69,9 @@ class User extends Authenticatable
         if (str_starts_with($permission, 'hr.') && ! Hr::enabled()) {
             return false;
         }
+        if (str_starts_with($permission, 'partners.') && (! \App\Support\Partners::enabled() || (str_starts_with($permission, 'partners.profit.') && ! \App\Support\Partners::profitSharing()))) {
+            return false;
+        }
         if (! $this->active || ! $this->role) {
             return false;
         }

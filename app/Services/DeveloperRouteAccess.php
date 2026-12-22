@@ -34,6 +34,9 @@ class DeveloperRouteAccess
         if (str_starts_with($name, 'sales.returns.')) {
             return ['sales_returns'];
         }
+        if (str_starts_with($name, 'partners.profit.')) {
+            return ['partners', 'partners.profit'];
+        }
         if (str_starts_with($name, 'hr.')) {
             $parts = explode('.', $name);
             $part = $parts[1];
@@ -89,7 +92,7 @@ class DeveloperRouteAccess
             $group = $parameters['group'] ?? '';
 
             return [[match ($group) {
-                'customer_tax', 'branding' => 'settings.business', 'expiry' => 'expiry.manage_settings', default => 'settings.'.$group,
+                'partners' => 'partners.manage_settings', 'customer_tax', 'branding' => 'settings.business', 'expiry' => 'expiry.manage_settings', default => 'settings.'.$group,
             }]];
         }
         if (str_starts_with($name, 'returns.') && isset($parameters['kind'])) {

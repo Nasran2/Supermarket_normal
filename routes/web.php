@@ -342,3 +342,5 @@ Route::prefix('superadmin')
     });
 
 require __DIR__.'/repairs.php';
+
+require __DIR__.'/partners.php';

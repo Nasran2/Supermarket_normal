@@ -95,6 +95,9 @@ final class AuditPresentation
     {
         $result = [];
         foreach ($values as $key => $value) {
+            if ($key === 'profit_percentage' && ! auth()->user()?->hasPermission('partners.profit.view')) {
+                continue;
+            }
             if (! Units::enabled() && in_array($key, ['unit', 'unit_id', 'primary_unit_id', 'unit_name', 'short_name', 'conversions', 'base_quantity', 'converted_quantity', 'allow_decimal', 'default_slot', 'show_unit', 'unit_font_size', 'unit_bold'])) {
                 continue;
             }

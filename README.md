@@ -242,3 +242,7 @@ For daily admin cheque alerts, also enable `CHEQUE=true`, open **Settings → SM
 Laravel's scheduler must run for bulk messages and cheque reminders. Locally use `php artisan schedule:work`. On the server run `php artisan schedule:run` every minute through cron. `php artisan sms:send-pending --limit=100` processes pending messages manually; `php artisan sms:cheque-reminders` queues the daily reminders manually. Do not run these commands against live recipients just to test configuration.
 
 Message history reports PENDING, SENDING, SENT (accepted by Textit, not confirmation of delivery), FAILED, UNKNOWN, or CANCELLED. Gateway timeouts and unrecognized replies are never retried automatically because the provider may already have sent/billed the SMS. Check Textit history before initiating another send. A process crash can leave SENDING rows requiring the same manual check. No SMS is sent in demo mode.
+
+### Partners management
+
+Optional partner accounts, capital investments/withdrawals and custom-percentage profit sharing are controlled by `PARTNER=true`. Profit sharing has a separate persistent switch under Settings → Partners. See [Partners management setup and accounting rules](docs/partners-management.md).

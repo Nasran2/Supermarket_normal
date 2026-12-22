@@ -15,10 +15,11 @@ class SettingsRequest extends FormRequest
         $g = $this->route('group');
         abort_if($g === 'customer_tax' && ! config('features.customer_tax'), 404);
         abort_if($g === 'branding' && ! Branding::enabled(), 404);
+        abort_if($g === 'partners' && ! \App\Support\Partners::enabled(), 404);
         abort_if($g === 'expiry' && ! Expiry::enabled(), 404);
 
         return $this->user()?->hasPermission(match ($g) {
-            'customer_tax' => 'settings.business','branding' => 'settings.business','expiry' => 'expiry.manage_settings','stock' => 'settings.stock','system' => 'settings.system',default => 'settings.'.$g
+            'partners' => 'partners.manage_settings','customer_tax' => 'settings.business','branding' => 'settings.business','expiry' => 'expiry.manage_settings','stock' => 'settings.stock','system' => 'settings.system',default => 'settings.'.$g
         });
     }
 

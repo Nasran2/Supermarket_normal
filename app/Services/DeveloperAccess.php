@@ -37,6 +37,9 @@ class DeveloperAccess
         foreach (['reports' => 'Reports', 'users' => 'Users', 'roles' => 'Roles & permissions', 'settings' => 'Settings', 'documentation' => 'Documentation', 'hr' => 'Human resources'] as $key => $label) {
             $add($key, $label, 'Management', null, $key === 'hr' ? 'hr_module' : null);
         }
+        $add('partners', 'Partners', 'Management', null, 'PARTNER');
+        $add('partners.profit', 'Partner profit sharing', 'Management', 'partners');
+        $add('settings.partners', 'Partner settings', 'Management', 'settings', 'PARTNER');
         foreach (ReportService::TITLES as $kind => $label) {
             $add('reports.'.$kind, $label, 'Management', 'reports');
         }
@@ -70,6 +73,7 @@ class DeveloperAccess
             'sales.return' => 'sales_returns',
             'dashboard.register' => 'dashboard',
             'sms.settings' => 'settings.sms',
+            'partners.manage_settings' => 'settings.partners',
             'barcode.manage_settings' => 'settings.barcode',
             'cheques.manage_settings' => 'settings.cheques',
             'cheques.view_reports' => 'cheques.reports', 'cheques.export' => 'cheques.reports',
@@ -135,7 +139,7 @@ class DeveloperAccess
     {
         return [
             'reports.register' => 'register', 'reports.cash' => 'register',
-            'settings.sms' => 'sms', 'settings.barcode' => 'barcode',
+            'settings.partners' => 'partners', 'settings.sms' => 'sms', 'settings.barcode' => 'barcode',
             'settings.cheques' => 'cheques', 'settings.expiry' => 'expiry', 'settings.repairs' => 'repairs',
             'repairs.reports' => 'reports', 'cheques.reports' => 'reports', 'hr.reports' => 'reports',
         ];

@@ -26,6 +26,7 @@ class DemoDataService
         'repair_devices', 'repair_jobs', 'repair_events', 'repair_parts', 'repair_payments', 'repair_costs', 'repair_attachments',
         'product_stock_layers', 'sale_stock_allocations', 'stock_layer_movements',
         'cheques', 'cheque_events', 'cheque_resolutions', 'cheque_resolution_items', 'barcode_print_jobs', 'document_sequences', 'audit_logs', 'hr_staff', 'hr_employment_events',
+        'partners', 'partner_capital_transactions', 'partner_profit_batches', 'partner_profit_transactions',
         'hr_attendances', 'hr_leaves', 'hr_payrolls', 'hr_payments',
     ];
 

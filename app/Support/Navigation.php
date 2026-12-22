@@ -42,6 +42,12 @@ final class Navigation
             }
         }
 
+        foreach (['partners.view' => 'partners.index', 'partners.capital.view' => 'partners.capital.index', 'partners.profit.view' => 'partners.profit.index', 'partners.manage_settings' => 'settings.edit'] as $permission => $route) {
+            if ($user->hasPermission($permission)) {
+                return route($route, $route === 'settings.edit' ? 'partners' : []);
+            }
+        }
+
         return route('profile');
     }
 }

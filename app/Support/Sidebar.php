@@ -57,6 +57,14 @@ class Sidebar
             $repairLinks[] = $link('Repair settings', 'repairs.settings', [], 'repairs.settings', request()->routeIs('repairs.settings*'));
             $workspace[] = $group('Phone repairs', 'settings-2', $repairLinks);
         }
+        if (Partners::enabled()) {
+            $workspace[] = $group('Partners', 'users', [
+                $link('All partners', 'partners.index', [], 'partners.view', request()->routeIs('partners.index', 'partners.show', 'partners.edit')),
+                $link('Add partner', 'partners.create', [], ['partners.view', 'partners.create'], request()->routeIs('partners.create')),
+                $link('Capital history', 'partners.capital.index', [], 'partners.capital.view', request()->routeIs('partners.capital.*')),
+                ...Partners::profitSharing() ? [$link('Profit sharing', 'partners.profit.index', [], 'partners.profit.view', request()->routeIs('partners.profit.*'))] : [],
+            ]);
+        }
         $products = $resource('products', 'Products', 'package', 'product');
         foreach ([$link('Stock adjustments', 'adjustments.index', [], 'stock-adjustments.view', request()->is('stock-adjustments*') && ! request()->routeIs('adjustments.create')), $link('New adjustment', 'adjustments.create', [], 'stock-adjustments.create', request()->routeIs('adjustments.create')), $link('Low stock', 'manage.index', ['resource' => 'products', 'low_stock' => 1], 'products.view')] as $child) {
             if ($child['developer_allowed'] && $user->hasPermission($child['permissions'][0])) {
@@ -126,6 +134,9 @@ class Sidebar
         }
         if (config('features.cheque')) {
             $settings[] = $link('Cheques', 'cheques.settings', [], 'cheques.manage_settings', request()->routeIs('cheques.settings'));
+        }
+        if (Partners::enabled()) {
+            $settings[] = $link('Partners', 'settings.edit', 'partners', 'partners.manage_settings', request()->route('group') === 'partners');
         }
         if (Expiry::enabled()) {
             $settings[] = $link('Expiry dates', 'settings.edit', 'expiry', 'expiry.manage_settings', request()->route('group') === 'expiry');
