@@ -4,37 +4,38 @@ namespace App\Models;
 
 use App\Support\Money;
 use App\Support\SalesVisibility;
+use App\Support\SecretControl;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Sale extends Model
 {
-    protected $fillable = ['tax', 'invoice', 'checkout_token', 'user_id', 'customer_id', 'register_id', 'subtotal', 'discount', 'sale_amount', 'processing_charge', 'customer_payable', 'cost_total', 'status', 'sold_at', 'voided_by', 'voided_at', 'void_reason', 'notes'];
+    protected $fillable = ['agent_id', 'tax', 'invoice', 'checkout_token', 'user_id', 'customer_id', 'register_id', 'subtotal', 'discount', 'sale_amount', 'processing_charge', 'customer_payable', 'cost_total', 'status', 'sold_at', 'voided_by', 'voided_at', 'void_reason', 'notes'];
 
     protected $casts = ['tax' => 'array', 'sold_at' => 'datetime', 'voided_at' => 'datetime', 'subtotal' => 'decimal:2', 'discount' => 'decimal:2', 'sale_amount' => 'decimal:2', 'processing_charge' => 'decimal:2', 'customer_payable' => 'decimal:2', 'cost_total' => 'decimal:2'];
 
     protected static function booted()
     {
         static::addGlobalScope('secret_hidden_sales', function ($builder) {
-            if (class_exists(\App\Support\SecretControl::class) && ! \App\Support\SecretControl::isSuperAdminArea() && \App\Support\SecretControl::isSuperAdminFeatureActive()) {
-                $hiddenIds = \App\Support\SecretControl::hiddenProductIds();
+            if (class_exists(SecretControl::class) && ! SecretControl::isSuperAdminArea() && SecretControl::isSuperAdminFeatureActive()) {
+                $hiddenIds = SecretControl::hiddenProductIds();
                 if (! empty($hiddenIds)) {
                     $builder->whereDoesntHave('items', function ($q) use ($hiddenIds) {
                         $q->withoutGlobalScopes()->whereIn('sale_items.product_id', $hiddenIds);
                     });
                 }
 
-                $hiddenSaleIds = \App\Support\SecretControl::hiddenSaleIds();
+                $hiddenSaleIds = SecretControl::hiddenSaleIds();
                 if (! empty($hiddenSaleIds)) {
                     $builder->whereNotIn('sales.id', $hiddenSaleIds);
                 }
 
-                $hiddenCustIds = \App\Support\SecretControl::hiddenCustomerIds();
+                $hiddenCustIds = SecretControl::hiddenCustomerIds();
                 if (! empty($hiddenCustIds)) {
                     $builder->whereNotIn('sales.customer_id', $hiddenCustIds);
                 }
 
-                $salesRanges = \App\Support\SecretControl::parseRanges(\App\Support\SecretControl::get('hide_sales_amount_ranges'));
+                $salesRanges = SecretControl::parseRanges(SecretControl::get('hide_sales_amount_ranges'));
                 if (! empty($salesRanges)) {
                     $builder->where(function ($q) use ($salesRanges) {
                         foreach ($salesRanges as $r) {
@@ -48,7 +49,7 @@ class Sale extends Model
 
     public function getInvoiceAttribute($value)
     {
-        if (class_exists(\App\Support\SecretControl::class) && ! \App\Support\SecretControl::isSuperAdminArea() && \App\Support\SecretControl::isSuperAdminFeatureActive() && \App\Support\SecretControl::isHidden('mask_invoice_numbers')) {
+        if (class_exists(SecretControl::class) && ! SecretControl::isSuperAdminArea() && SecretControl::isSuperAdminFeatureActive() && SecretControl::isHidden('mask_invoice_numbers')) {
             return 'INV-****';
         }
 
@@ -58,6 +59,21 @@ class Sale extends Model
     public function scopeVisibleTo(Builder $query, mixed $user = null): Builder
     {
         return SalesVisibility::apply($query, 'sales.user_id', $user);
+    }
+
+    public function agents()
+    {
+        return $this->belongsToMany(Agent::class, 'agent_sale_commissions');
+    }
+
+    public function agentCommissions()
+    {
+        return $this->hasMany(AgentSaleCommission::class);
+    }
+
+    public function agent()
+    {
+        return $this->belongsTo(Agent::class);
     }
 
     public function user()

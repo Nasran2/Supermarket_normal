@@ -35,4 +35,5 @@
 </a>
 @endif
 @if(auth()->user()->hasPermission('register.view') || auth()->user()->hasPermission('register.open') || auth()->user()->hasPermission('register.close'))@include('register.partials.dialogs')@endif
+@include('partials.bill-language-dialog')
 </body></html>

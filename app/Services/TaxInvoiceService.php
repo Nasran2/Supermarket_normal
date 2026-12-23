@@ -3,12 +3,15 @@
 namespace App\Services;
 
 use App\Models\Sale;
+use App\Support\BillLanguage;
 use App\Support\Demo;
 use App\Support\Money;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use Mpdf\Config\FontVariables;
+use Mpdf\Mpdf;
 
 class TaxInvoiceService
 {
@@ -40,7 +43,7 @@ class TaxInvoiceService
             $target = Money::compare($lineTotal, 0) > 0 ? (string) BigDecimal::of($tax['base'])->multipliedBy($cumulative)->dividedBy($lineTotal, 2, RoundingMode::HALF_UP) : '0.00';
             $amount = Money::sub($target, $allocated);
             $allocated = $target;
-            $lines[] = ['reference' => $item->sku, 'description' => $item->name, 'quantity' => rtrim(rtrim($item->quantity, '0'), '.'), 'unit' => $item->unit,
+            $lines[] = ['reference' => $item->sku, 'description' => $item->name, 'description_ar' => $item->name_ar, 'quantity' => rtrim(rtrim($item->quantity, '0'), '.'), 'unit' => $item->unit,
                 'price' => (string) BigDecimal::of($amount)->dividedBy($item->quantity, 4, RoundingMode::HALF_UP), 'amount' => $amount];
         }
 
@@ -58,11 +61,28 @@ class TaxInvoiceService
         return ucfirst($formatter->format((int) $whole)).' '.$currency.' and '.$formatter->format((int) $cents).' cents only';
     }
 
-    public function render(array $invoice): string
+    public function render(array $invoice, string $billLanguage = 'en', ?array $qrBill = null): string
     {
+        abort_unless(in_array($billLanguage, ['en', 'ar'], true), 422);
+        if ($billLanguage === 'ar') {
+            abort_unless(BillLanguage::enabled(), 404);
+            $fontData = (new FontVariables)->getDefaults()['fontdata'];
+            $fontData['dejavusans']['useOTL'] = 0xFF;
+            $pdf = new Mpdf(['mode' => 'utf-8', 'format' => 'A4', 'default_font' => 'dejavusans',
+                'fontdata' => $fontData, 'tempDir' => storage_path('framework/cache/bill-pdf')]);
+            $pdf->SetDirectionality('rtl');
+            $pdf->SetTitle(BillLanguage::label('tax_invoice', 'ar').' '.$invoice['invoice']);
+            if (Demo::enabled()) {
+                $pdf->SetWatermarkText('DEMO', 0.1);
+                $pdf->showWatermarkText = true;
+            }
+            $pdf->WriteHTML(view('pdf.tax-invoice', compact('invoice', 'billLanguage', 'qrBill'))->render());
+
+            return $pdf->Output('', 'S');
+        }
         $pdf = new Dompdf(new Options(['isRemoteEnabled' => false, 'isPhpEnabled' => false, 'isJavascriptEnabled' => false, 'defaultFont' => 'DejaVu Sans']));
         $pdf->setPaper('A4');
-        $pdf->loadHtml(view('pdf.tax-invoice', compact('invoice'))->render());
+        $pdf->loadHtml(view('pdf.tax-invoice', compact('invoice', 'qrBill'))->render());
         $pdf->render();
         $pdf->getCanvas()->page_text(470, 812, 'Page {PAGE_NUM} of {PAGE_COUNT}', $pdf->getFontMetrics()->getFont('DejaVu Sans'), 8);
         Demo::watermarkPdf($pdf);

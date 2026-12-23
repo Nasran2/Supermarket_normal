@@ -95,6 +95,12 @@ final class AuditPresentation
     {
         $result = [];
         foreach ($values as $key => $value) {
+            if (in_array($key, ['agent_id', 'agent_ids', 'agent_snapshot', 'agent_snapshots', 'agent', 'agents']) && (! Agents::enabled() || (! auth()->user()?->hasPermission('agents.view') && ! auth()->user()?->hasPermission('agents.assign') && ! auth()->user()?->hasPermission('agents.commission.view')))) {
+                continue;
+            }
+            if (in_array($key, ['commission_type', 'commission_value', 'commission_basis']) && ! auth()->user()?->hasPermission('agents.edit') && ! auth()->user()?->hasPermission('agents.commission.view')) {
+                continue;
+            }
             if ($key === 'profit_percentage' && ! auth()->user()?->hasPermission('partners.profit.view')) {
                 continue;
             }

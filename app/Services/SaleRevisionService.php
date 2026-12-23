@@ -53,6 +53,9 @@ class SaleRevisionService
 
     public function quote(Sale $sale, array $data, User $user): array
     {
+        if (array_key_exists('agent_id', $data) || array_key_exists('agent_ids', $data)) {
+            throw ValidationException::withMessages(['agent_id' => 'The referral agent is set at checkout and preserved during invoice edits.']);
+        }
         $this->assertEditable($sale, $user->id);
         $this->checkVersion($sale, $data);
 
@@ -61,6 +64,10 @@ class SaleRevisionService
 
     public function revise(Sale $original, array $data, User $user): Sale
     {
+        if (array_key_exists('agent_id', $data) || array_key_exists('agent_ids', $data)) {
+            throw ValidationException::withMessages(['agent_id' => 'The referral agent is set at checkout and preserved during invoice edits.']);
+        }
+
         return DB::transaction(function () use ($original, $data, $user) {
             Register::whereKey($original->register_id)->lockForUpdate()->firstOrFail();
             $sale = Sale::whereKey($original->id)->lockForUpdate()->firstOrFail();
@@ -78,7 +85,7 @@ class SaleRevisionService
             foreach ($sale->items as $item) {
                 app(StockLayerService::class)->restore($products[$item->product_id], $item, $item->base_quantity ?? $item->quantity, 'SALE EDIT RESTORE', $sale->invoice, $user->id);
             }
-            $quote = $this->sales->quote($data, $user, true, taxSettings: $sale->tax, originalProductIds: $sale->items->pluck('product_id')->all());
+            $quote = $this->sales->quote($data, $user, true, taxSettings: $sale->tax, originalProductIds: $sale->items->pluck('product_id')->all(), originalNames: $sale->items->keyBy('product_id')->map(fn ($item) => ['name' => $item->name, 'name_ar' => $item->name_ar])->all());
             if (! hash_equals($quote['quote_hash'], $data['quote_hash'])) {
                 throw ValidationException::withMessages(['payment' => 'Prices, stock or payment rules changed. Review payment again before saving.']);
             }
@@ -102,6 +109,7 @@ class SaleRevisionService
             }
             $after = $sale->fresh(['items.allocations', 'payments.expense'])->toArray();
             $revision = SaleRevision::create(['sale_id' => $sale->id, 'user_id' => $user->id, 'token' => $data['checkout_token'], 'before' => $before, 'after' => $after]);
+            app(AgentCommissionService::class)->reconcile($sale, 'revision:'.$revision->id, 'Bill revised', $user->id, true);
             Audit::record('sale.revise', $sale, $before, ['revision_id' => $revision->id, 'invoice' => $after]);
 
             return $sale->fresh();

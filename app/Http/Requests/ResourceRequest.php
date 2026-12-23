@@ -4,9 +4,12 @@ namespace App\Http\Requests;
 
 use App\Models\Product;
 use App\Services\BarcodeService;
+use App\Support\BillLanguage;
 use App\Support\Expiry;
+use App\Support\Repairs;
 use App\Support\Resources;
 use App\Support\SalesVisibility;
+use App\Support\Units;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -109,7 +112,7 @@ class ResourceRequest extends FormRequest
         if ($resource === 'expenses') {
             $r['amount'][] = 'gt:0';
         }
-        if (in_array($resource, ['products', 'unit-presets']) && \App\Support\Units::enabled()) {
+        if (in_array($resource, ['products', 'unit-presets']) && Units::enabled()) {
             $r['conversions'] = ['sometimes', 'array', 'max:20'];
             $r['conversions.*'] = ['array:unit_id,base_quantity,converted_quantity'.($resource === 'products' ? ',price' : '')];
             $r['conversions.*.unit_id'] = ['required', 'integer', 'distinct', Rule::exists('units', 'id')->where('active', true), 'different:unit_id'];
@@ -132,6 +135,10 @@ class ResourceRequest extends FormRequest
             }
         }
         if ($resource === 'products') {
+            if (BillLanguage::enabled()) {
+                $r['name_ar'] = ['sometimes', 'nullable', 'string', 'max:255'];
+                $r['arabic_enabled'] = ['sometimes', 'boolean'];
+            }
             if (config('features.barcode') && $this->user()->hasPermission('barcode.edit_product_barcode')) {
                 $r['barcode'] = ['nullable', 'string', 'max:80'];
                 $r['barcode_type'] = ['sometimes', Rule::in(BarcodeService::TYPES)];
@@ -143,7 +150,7 @@ class ResourceRequest extends FormRequest
                 $r['opening_layers.*.expires_at'] = ['nullable', 'date_format:Y-m-d'];
                 $r['opening_layers.*.batch_number'] = ['nullable', 'string', 'max:100'];
             }
-            if (\App\Support\Repairs::enabled()) {
+            if (Repairs::enabled()) {
                 $r['available_for_pos'] = ['sometimes', 'boolean'];
                 $r['available_for_repairs'] = ['sometimes', 'boolean'];
             }
@@ -151,7 +158,7 @@ class ResourceRequest extends FormRequest
             $r['default_discount_type'] = ['sometimes', 'in:NONE,AMOUNT,PERCENT'];
             $r['default_discount_value'] = ['sometimes', 'numeric', 'min:0', 'max:'.($this->input('default_discount_type') === 'PERCENT' ? 100 : 999999999), 'decimal:0,2'];
         }
-        if ($resource === 'products' && ! \App\Support\Units::enabled()) {
+        if ($resource === 'products' && ! Units::enabled()) {
             unset($r['unit_id']);
         }
         if ($resource === 'products' && $id) {

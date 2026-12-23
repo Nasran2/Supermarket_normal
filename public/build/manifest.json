@@ -11,9 +11,12 @@
     "file": "assets/pos-price-options-BXcz7Ggt.js",
     "name": "pos-price-options"
   },
-  "_pos-tax-bills-CtkVSWt9.js": {
-    "file": "assets/pos-tax-bills-CtkVSWt9.js",
-    "name": "pos-tax-bills"
+  "_pos-tax-bills-BoqPQ6Tq.js": {
+    "file": "assets/pos-tax-bills-BoqPQ6Tq.js",
+    "name": "pos-tax-bills",
+    "imports": [
+      "resources/js/bill-language.js"
+    ]
   },
   "_purchase-totals-Bp1k2QOT.js": {
     "file": "assets/purchase-totals-Bp1k2QOT.js",
@@ -24,7 +27,7 @@
     "name": "units"
   },
   "resources/css/app.css": {
-    "file": "assets/app-DCvI5VwQ.css",
+    "file": "assets/app-DPsBoFO1.css",
     "src": "resources/css/app.css",
     "isEntry": true,
     "name": "app",
@@ -32,15 +35,34 @@
       "app.css"
     ]
   },
+  "resources/css/pos-workspace.css": {
+    "file": "assets/pos-workspace-DQ4pq6IY.css",
+    "src": "resources/css/pos-workspace.css",
+    "isEntry": true,
+    "name": "pos-workspace",
+    "names": [
+      "pos-workspace.css"
+    ]
+  },
+  "resources/css/public-bill.css": {
+    "file": "assets/public-bill-BjyyyUx7.css",
+    "src": "resources/css/public-bill.css",
+    "isEntry": true,
+    "name": "public-bill",
+    "names": [
+      "public-bill.css"
+    ]
+  },
   "resources/js/app.js": {
-    "file": "assets/app-D46iPxwU.js",
+    "file": "assets/app-DIYh7vRc.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "imports": [
       "_purchase-totals-Bp1k2QOT.js",
       "_units-C18jATk4.js",
-      "_pos-price-options-BXcz7Ggt.js"
+      "_pos-price-options-BXcz7Ggt.js",
+      "resources/js/bill-language.js"
     ]
   },
   "resources/js/barcode-preset.js": {
@@ -77,6 +99,15 @@
       "_barcode-layout-BGx-9NiP.js"
     ]
   },
+  "resources/js/bill-language.js": {
+    "file": "assets/bill-language-S_xSbHQy.js",
+    "name": "bill-language",
+    "src": "resources/js/bill-language.js",
+    "isEntry": true,
+    "css": [
+      "assets/bill-language-_uwxlf1m.css"
+    ]
+  },
   "resources/js/pos-camera-zxing.js": {
     "file": "assets/pos-camera-zxing-MDvkaiiZ.js",
     "name": "pos-camera-zxing",
@@ -84,17 +115,31 @@
     "isDynamicEntry": true
   },
   "resources/js/pos.js": {
-    "file": "assets/pos-DjEIJC_U.js",
+    "file": "assets/pos-ByeAVfoC.js",
     "name": "pos",
     "src": "resources/js/pos.js",
     "isEntry": true,
     "imports": [
+      "resources/js/bill-language.js",
       "_units-C18jATk4.js",
-      "_pos-tax-bills-CtkVSWt9.js",
+      "_pos-tax-bills-BoqPQ6Tq.js",
       "_pos-price-options-BXcz7Ggt.js"
     ],
     "dynamicImports": [
       "resources/js/pos-camera-zxing.js"
+    ]
+  },
+  "resources/js/product-arabic-name.js": {
+    "file": "assets/product-arabic-name-BsK_H5Ur.js",
+    "name": "product-arabic-name",
+    "src": "resources/js/product-arabic-name.js",
+    "isEntry": true,
+    "imports": [
+      "resources/js/product-name.js",
+      "_bamini-CBoSUQ7O.js"
+    ],
+    "css": [
+      "assets/product-arabic-name-D3hOgB9P.css"
     ]
   },
   "resources/js/product-name.js": {
@@ -133,12 +178,13 @@
     ]
   },
   "resources/js/sales.js": {
-    "file": "assets/sales-f__gPOwu.js",
+    "file": "assets/sales-Bz2Joapq.js",
     "name": "sales",
     "src": "resources/js/sales.js",
     "isEntry": true,
     "imports": [
-      "_pos-tax-bills-CtkVSWt9.js"
+      "resources/js/bill-language.js",
+      "_pos-tax-bills-BoqPQ6Tq.js"
     ]
   },
   "resources/js/stock-adjustments.js": {

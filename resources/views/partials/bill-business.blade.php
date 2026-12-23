@@ -12,7 +12,7 @@
             @if($field === 'business_name')
                 <h1>{{ $settings[$field] }}</h1>
             @else
-                <p>@if(in_array($field, ['phone', 'mobile', 'whatsapp', 'email', 'website', 'registration_number', 'tax_number'])){{ match($field) { 'phone' => 'Telephone', 'whatsapp' => 'WhatsApp', 'registration_number' => 'Reg. No.', 'tax_number' => 'Tax / VAT', default => ucfirst($field) } }}: @endif{{ $settings[$field] }}</p>
+                <p>@if(in_array($field, ['phone', 'mobile', 'whatsapp', 'email', 'website', 'registration_number', 'tax_number'])){{ isset($bt)?$bt($field):match($field) { 'phone' => 'Telephone', 'whatsapp' => 'WhatsApp', 'registration_number' => 'Reg. No.', 'tax_number' => 'Tax / VAT', default => ucfirst($field) } }}: @endif{{ $settings[$field] }}</p>
             @endif
         @endif
     @endforeach

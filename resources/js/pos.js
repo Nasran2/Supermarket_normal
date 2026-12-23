@@ -1,3 +1,10 @@
+import { createAgentPicker } from './pos-agents.js';
+import {
+  billLanguageEnabled,
+  chooseBillLanguage,
+  withBillLanguage,
+  printSelectedBillFrame,
+} from './bill-language.js';
 const lineUnit = document.getElementById('line-unit') || document.createElement('select');
 import { unitsEnabled, unitLabel, quantityText } from './units.js';
 import { setupTaxBills } from './pos-tax-bills.js';
@@ -86,6 +93,7 @@ try {
 } catch {
   /* Storage may be disabled. */
 }
+const agentPicker = createAgentPicker($('sale-agent'));
 const defaultCustomer = $('customer').value;
 function saveDraft() {
   if (editMode) return;
@@ -97,6 +105,7 @@ function saveDraft() {
         token,
         attempted: checkoutAttempted,
         customer: $('customer').value,
+        agents: agentPicker.get(),
         billDiscount,
         items: cart.map((p) => ({
           id: p.id,
@@ -137,6 +146,7 @@ function resetOrder() {
   billDiscount = { type: 'AMOUNT', value: '0' };
   $('discount').value = '0';
   $('customer').value = defaultCustomer;
+  agentPicker.set([]);
   updateCustomerDue();
   render();
   search();
@@ -173,10 +183,12 @@ async function restoreDraft() {
     checkoutAttempted = false;
     token = newId();
     $('customer').value = defaultCustomer;
+    agentPicker.set([]);
     updateCustomerDue();
     render(false);
     return;
   }
+  agentPicker.set(saved.agents ?? (saved.agent ? [saved.agent] : []));
   token = saved.token;
   checkoutAttempted = !!saved.attempted;
   cart = saved.items.map((item) => ({ ...item, line_key: item.line_key || newId() }));
@@ -311,6 +323,7 @@ function renderSummary() {
 const moneyHTML = (value) => escape(money(value));
 const payload = () => ({
   ...(editMode ? { version: editSeed.version, notes: $('edit-notes').value } : {}),
+  ...($('sale-agent') ? { agent_ids: agentPicker.get() } : {}),
   items: cart.map((p) => ({
     product_id: p.id,
     stock_price: p.stock_price,
@@ -672,7 +685,9 @@ const scanProduct = createProductScanner({
     }
     const added = add(product);
     if (context.signal && priceDialog.open) {
-      await new Promise((resolve) => priceDialog.addEventListener('close', resolve, { once: true }));
+      await new Promise((resolve) =>
+        priceDialog.addEventListener('close', resolve, { once: true }),
+      );
       return priceDialog.returnValue === 'added';
     }
     return added;
@@ -1790,6 +1805,7 @@ async function completeCheckout(mode) {
       link.target = '_blank';
       link.className = 'text-link';
       link.textContent = 'Open receipt';
+      if (billLanguageEnabled()) link.dataset.billPrintUrl = '';
       message.append(link);
     }
     if (result.tax_context_url) {
@@ -1850,8 +1866,13 @@ const taxBills = setupTaxBills({
   },
 });
 
-function showReceipt(result) {
+async function showReceipt(result) {
   if (!result.receipt_url) return;
+  if (billLanguageEnabled() && result.auto_print) {
+    const language = await chooseBillLanguage();
+    if (!language) return;
+    result = { ...result, receipt_url: withBillLanguage(result.receipt_url, language) };
+  }
   let frame;
   if (result.show_receipt) {
     $('receipt-invoice').textContent = result.invoice;
@@ -1874,9 +1895,13 @@ function showReceipt(result) {
     setTimeout(() => frame.remove(), 60000);
     document.body.append(frame);
   }
-  frame.onload = () => {
-    if (result.show_receipt) $('print-receipt').disabled = false;
+  frame.onload = async () => {
     if (result.auto_print) {
+      if (billLanguageEnabled()) {
+        await frame.contentDocument?.fonts?.ready;
+        if (result.show_receipt && !$('receipt-dialog').open) return;
+        if (!frame.contentDocument?.querySelector('.receipt')) return;
+      }
       frame.contentWindow.addEventListener(
         'afterprint',
         () => {
@@ -1887,10 +1912,30 @@ function showReceipt(result) {
       frame.contentWindow.focus();
       frame.contentWindow.print();
     }
+    if (result.show_receipt) $('print-receipt').disabled = false;
   };
-  frame.src = result.receipt_url + '?embed=1';
+  const receiptUrl = new URL(result.receipt_url, location.href);
+  receiptUrl.searchParams.set('embed', '1');
+  frame.src = receiptUrl.href;
 }
-$('print-receipt').addEventListener('click', () => {
+$('print-receipt').addEventListener('click', async () => {
+  if (billLanguageEnabled()) {
+    const button = $('print-receipt');
+    button.disabled = true;
+    try {
+      const language = await chooseBillLanguage();
+      if (!language) return;
+      const frame = $('receipt-frame');
+      $('receipt-external').href = withBillLanguage(frame.src, language, {
+        embed: null,
+        print: null,
+      });
+      await printSelectedBillFrame(frame, frame.src, language, () => $('receipt-dialog').open);
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
   $('receipt-frame').contentWindow.focus();
   $('receipt-frame').contentWindow.print();
 });
@@ -1913,3 +1958,8 @@ else {
   restoreDraft();
 }
 search();
+
+$('sale-agent')?.addEventListener('change', () => {
+  quote = null;
+  saveDraft();
+});

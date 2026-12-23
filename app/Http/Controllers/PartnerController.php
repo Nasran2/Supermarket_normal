@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Partner;
+use App\Services\PartnerLedgerService;
 use App\Support\Audit;
 use App\Support\Partners;
 use Illuminate\Http\Request;
@@ -29,7 +30,9 @@ class PartnerController extends Controller
     {
         $data = $this->validatePartner($request);
         $partner = DB::transaction(function () use ($data) {
+            app(PartnerLedgerService::class)->lockConfiguration();
             $partner = Partner::create($data);
+            app(PartnerLedgerService::class)->syncProfileRate($partner, [], array_key_exists('profit_percentage', $data));
             Audit::record('partners.create', $partner, [], $partner->toArray());
 
             return $partner;
@@ -52,9 +55,11 @@ class PartnerController extends Controller
     {
         $data = $this->validatePartner($request);
         DB::transaction(function () use ($data, $partner) {
+            app(PartnerLedgerService::class)->lockConfiguration();
             $partner = Partner::whereKey($partner->id)->lockForUpdate()->firstOrFail();
             $before = $partner->toArray();
             $partner->update($data);
+            app(PartnerLedgerService::class)->syncProfileRate($partner, $before, array_key_exists('profit_percentage', $data));
             Audit::record('partners.edit', $partner, $before, $partner->toArray());
         });
 
@@ -64,9 +69,11 @@ class PartnerController extends Controller
     public function deactivate(Partner $partner)
     {
         DB::transaction(function () use ($partner) {
+            app(PartnerLedgerService::class)->lockConfiguration();
             $partner = Partner::whereKey($partner->id)->lockForUpdate()->firstOrFail();
             $before = $partner->toArray();
             $partner->update(['active' => false]);
+            app(PartnerLedgerService::class)->syncProfileRate($partner, $before, false);
             Audit::record('partners.deactivate', $partner, $before, $partner->toArray());
         });
 

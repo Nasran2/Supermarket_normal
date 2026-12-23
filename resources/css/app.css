@@ -1,4 +1,7 @@
 @import './repairs.css';
+@import './partners.css';
+@import './agents.css';
+@import './pos-agents.css';
 @import './returns.css';
 @import './documentation.css';
 @import './branding.css';
@@ -6291,4 +6294,15 @@ html[data-units="0"] .documentation-guide-layout { grid-template-columns: minmax
   .purchase-product-dialog .modal-heading { padding:12px; }
   .purchase-product-dialog .modal-heading p { font-size:12px; }
   .product-popup-content { padding:12px; }
+}
+
+/* Keep receipt previews centered and within the dynamic mobile viewport. */
+dialog.receipt-dialog { position: fixed; inset: 0; margin: auto; max-height: calc(100dvh - 24px); }
+@media(max-width:540px) {
+  dialog.receipt-dialog { width: calc(100vw - 24px); }
+  .receipt-dialog > .modal-heading { padding: 16px; gap: 12px; }
+  .receipt-dialog > .modal-heading h2 { font-size: 17px; overflow-wrap: anywhere; }
+  .receipt-dialog iframe { height: min(550px, 62dvh); }
+  .receipt-dialog > .receipt-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 12px; gap: 8px; }
+  .receipt-dialog > .receipt-actions .btn { min-width: 0; padding: 10px 8px; font-size: 11px; }
 }

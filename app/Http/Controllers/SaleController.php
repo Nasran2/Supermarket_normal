@@ -15,12 +15,14 @@ use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\TaxInvoice;
 use App\Services\ProductUnitService;
+use App\Services\QrBillingService;
 use App\Services\RegisterService;
 use App\Services\SaleAftercareService;
 use App\Services\SaleRevisionService;
 use App\Services\SaleService;
 use App\Services\SettingsService;
 use App\Support\Audit;
+use App\Support\BillLanguage;
 use App\Support\Money;
 use App\Support\SalesPrivacy;
 use App\Support\Units;
@@ -164,7 +166,7 @@ class SaleController extends Controller
         return redirect()->route('sales.show', $sale)->with('success', 'Due payment received. Invoice balance updated.');
     }
 
-    public function receipt(Sale $sale)
+    public function receipt(Request $request, Sale $sale)
     {
         abort_unless(auth()->user()->hasPermission('sales.view') || ($sale->user_id === auth()->id() && auth()->user()->hasPermission('sales.create')), 403);
         $sale->load(['items.allocations', 'user', 'customer', 'payments', 'returns', 'collections']);
@@ -172,7 +174,11 @@ class SaleController extends Controller
             $sale->load('payments.cheque');
         }
 
-        return view('sales.receipt', compact('sale'));
+        $billLanguage = BillLanguage::resolve($request);
+
+        $qrBill = app(QrBillingService::class)->forSale($sale);
+
+        return view('sales.receipt', compact('sale', 'billLanguage', 'qrBill'));
     }
 
     public function update(SaleEditRequest $request, Sale $sale)

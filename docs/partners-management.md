@@ -1,72 +1,86 @@
 # Partners management
 
-The Partners module follows the existing Laravel/Blade layouts, `permission:` middleware, role catalog, `settings` storage, decimal `Money` helpers and `Audit` records.
+The Partners module uses the existing Laravel/Blade layout, permissions, settings, exact decimal `Money` helpers and audit records.
 
-## Setup
+## Setup and first calculation
 
-1. Back up the database, deploy the code and run `php artisan migrate --force`. The migration creates partners, capital transactions, profit batches and profit transactions, and installs the permissions. Existing supermarket tables and transactions are retained.
-2. Set this in the server `.env`:
+1. Deploy the code and run `php artisan migrate --force`. The migrations add partner records, capital and profit ledgers, percentage history and dated adjustments without replacing supermarket transactions.
+2. Set `PARTNER=true` in the server `.env`. Only the literal lowercase `true` enables the module; missing, false and invalid values disable it. Clear or rebuild the configuration cache after environment changes.
+3. Administrators receive the partner permissions. Grant other roles only the necessary `partners.*` permissions.
+4. Add partner profiles. Use **Capital history** to record investments. Investment amounts do not determine profit percentages.
+5. Turn on **Settings → Partners → Enable Profit Sharing**. The default remains OFF.
+6. Open **Profit sharing → Percentages**, enter the percentages (for example, 10%), choose **Calculate automatically from**, and select **Start automatic sharing**. The initial date may include earlier transactions. Existing manual allocation periods are excluded automatically.
+7. Use **Overview** to see automatically calculated shares with Today, Yesterday, This week, Last 7 days, This month, Last month, This year, All time or Custom dates. Date boundaries are inclusive. Select a partner to narrow the earnings table.
+8. Use **Record payments → Profit payment** after actually paying a partner. Choose **Return investment** for money taken from their capital instead.
 
-   ```dotenv
-   PARTNER=true
-   ```
+Adding a positive percentage through a new or previously unconfigured partner profile starts that partner’s automatic calculation today. Use the Percentages screen for a chosen earlier initial start date. Deploying the new migration alone does not start automatic entitlements or rewrite saved agreements.
 
-   Only the literal `true` enables this flag. `false`, a missing value and other values disable the module. Apply environment changes with `php artisan config:clear` (or rebuild the configuration with `php artisan config:cache` for deployments that use it). Restart long-running application workers if applicable.
-3. Administrators have the new permissions automatically. Grant other roles the required `partners.*` permissions in Roles & permissions. Existing non-administrator roles receive no new permissions during migration. New Manager roles follow the existing seeder convention.
-4. Open Partners to add names, phone, email, address and notes. Record capital investments and withdrawals under Capital history.
-5. Under Settings → Partners, turn on **Enable Profit Sharing** if required. It defaults to OFF. Set each active partner's custom profit percentage; active percentages must total exactly 100%.
-6. Under Partners → Profit sharing, enter the distributable profit manually and select the period start, period end and allocation date. Enter payouts separately when partners are paid.
+## Automatic profit rules
 
-The application's developer controls also support disabling Partners, partner profit sharing and partner settings, or individual permissions.
+The user confirmed **net profit after product costs, returns and expenses** as the source. A 10% partner receives **Rs. 69.60** from Rs. 696 net profit, and the business retains **Rs. 626.40**. This is a percentage of net profit, not revenue or invested capital.
 
-## Agreed profit rules
+- Total partner percentages may be anywhere from 0% to 100%. The rest stays with the business. Values above 100%, including a combined future rate above 100%, are rejected atomically.
+- The first configuration uses the selected calculation date. Later percentage changes start tomorrow. Earlier effective rates are retained. Further edits to tomorrow’s pending rate are audited.
+- Deactivating a configured partner stops automatic earnings from tomorrow. Their historical earnings remain. Reactivation uses the same prospective rule.
+- Net profit uses `ProfitLossService`, including its return reversals, business expenses and enabled repair accounting. It uses the business-wide source, independent of the viewer’s cashier visibility or report display masks. `partners.profit.view` therefore grants access to aggregate business net profit and partner balances, without granting invoice access. Ordinary profit reports retain their existing visibility rules.
+- Credit sales count on the sale date, matching the profit report; this is not a cash-collected calculation.
+- Losses reduce earnings. Negative balances carry forward rather than being silently reset to zero.
+- Calculations are live reads; viewing, filtering or refreshing does not create allocation rows. New sales, returns, source corrections and expenses affect the corresponding dates. This is not a period-closing or frozen general ledger.
+- The engine divides calculation periods at dated rate changes and existing manual period boundaries. Exact decimal entitlements are accumulated and rounded using largest fractional remainders, including the business remainder. Partner ID breaks cent ties; the business follows partners. Filtered earnings are the difference between cumulative amounts at the end and before the start, so adjacent filters reconcile. A period’s rounded share can differ by a cent from independently rounding that period’s net profit.
 
-- Split using **custom percentages** saved on each partner, not an equal or capital-ratio split.
-- Source: a **manually entered distributable profit amount**. No amount is pulled from or posted into the existing profit-and-loss calculation.
-- Period: the operator chooses the inclusive start and end dates for every allocation; there is no automatic monthly schedule.
-- The allocation date must be on or after the period end. Dates cannot be in the future.
-- Only active partners participate. Their percentages must total 100%. Zero-percentage partners are retained in the allocation snapshot.
-- Each batch saves its amount, manual source, dates, notes, recorder and individual percentage/amount snapshots. Later percentage changes leave older batches unchanged.
-- Amounts are rounded down to cents, then leftover cents go to the largest fractional remainders, with partner ID resolving ties. The allocated shares always equal the entered total.
-- Overlapping allocation periods are rejected to avoid distributing the same period twice. A repeated submission with the same token and values returns the existing record.
+## Adjustments, balances and payments
 
-## Financial records and access
+**Adjustments** records a positive or negative amount, actual date, required reason and recorder. Positive adds earnings; negative subtracts. Each adjustment is audited and immutable. An adjustment can leave a negative balance, which carries forward. It does not change the original net-profit calculation, capital or recorded payments.
 
-Capital investment and capital withdrawal entries live in `partner_capital_transactions`. Profit allocations and payouts live in `partner_profit_transactions`, with allocations linked to `partner_profit_batches`. Capital and profit balances are calculated from their respective entries; no editable balance fields are stored on partners.
+Closing unpaid profit is:
 
-Amounts must be positive, plain decimal numbers with at most two decimal places and no more than 999,999,999,999.99. A rounded allocation share may be zero. Withdrawals and payouts must leave the entire chronological ledger nonnegative, including backdated entries. Partner row locks serialize balance checks and inserts on the production MySQL database. Profit writes also lock the persistent profit switch row, coordinating with Settings updates. Writes and their audit records commit together. Submission tokens prevent duplicate form retries.
+`opening unpaid profit + automatic earnings + previous manual shares + signed adjustments − profit payments`
 
-Financial entries are retained without edit/delete routes. Partner details can be edited, and deactivation preserves every entry. Reactivate a partner before adding further transactions. Deactivation can require adjusting the remaining active percentages before the next allocation.
+The overview shows earnings and payments within the selected dates, plus opening and closing balances. Earlier unpaid amounts are included in closing balances. The business remainder card covers automatic sharing dates only and all partners; a partner filter narrows the partner share card and table. Percentage history is installation-wide, not limited by the overview date filter.
 
-Capital history and profit history support partner, date and transaction-type filters, pagination and filtered totals. Filtered net movement is a period movement, not an opening or closing balance. Partner details show lifetime capital and authorized profit balances.
+The **Record payments** tab supports two separate sources:
 
-These records track partner equity and profit distributions. They do not create sales, purchases, operating expenses or cashier register movements. Record actual bank/cash movement in the appropriate existing workflow if required; this module does not reconcile a bank account or cash drawer.
+- **Profit payment** reduces unpaid profit using automatic earnings, previous manual allocations and adjustments.
+- **Return investment** creates a capital withdrawal and reduces remaining investment only.
 
-## Feature switches
+Payments and capital entries require positive plain decimal amounts, at most two decimals and no more than 999,999,999,999.99. Adjustments allow signed amounts with the same magnitude limit and cannot be zero. Future transaction dates are rejected. Payouts are checked against their dated balance, today’s available balance and subsequent recorded payout dates. Capital withdrawals check the entire chronological capital ledger. Inactive partners must be reactivated before new financial entries.
+
+MySQL partner locks serialize balance checks and inserts. Profit writes and profile rate changes also lock the persistent profit switch row, coordinating with settings changes. Entries and audits commit together. Submission tokens make identical payment/adjustment retries idempotent and reject reuse for different data. SQLite tests cover accounting behavior, not concurrent MySQL execution.
+
+These records do not transfer money, post operating expenses or create cashier register movements. Actual cash/bank reconciliation remains in the appropriate existing workflow.
+
+## Existing data and migration
+
+Existing investments, withdrawals, profit batches, allocations and payouts are retained. Old manual batch periods remain authoritative and are skipped in automatic earnings to avoid double counting. Previous manual shares keep their recorded dates and percentage snapshots. The old manual allocation endpoint supports legacy records until automatic setup starts; afterward it rejects new allocations and directs corrections to Adjustments.
+
+`partner_profit_rates` stores effective dates and percentage history. `partner_profit_adjustments` stores signed corrections. No editable balance field is stored on partners. Existing profit payout rows remain in `partner_profit_transactions`; capital stays in `partner_capital_transactions`.
+
+The original migration uses a short MySQL batch/partner unique index name and repairs missing transaction indexes when retried after a partial MySQL DDL failure. The automatic-profit migration adds two tables without seeding or changing financial agreements. Migration rollbacks drop their tables; disable features with switches instead.
+
+Demo reset includes the new tables. Older demo baselines may require deliberate recreation by the installation owner; automatic reset pauses on a schema mismatch.
+
+## Access and switches
+
+`partners.profit.allocate` permits profit adjustments. Changing percentages additionally requires `partners.view` and `partners.edit`. Payments use `partners.profit.pay` or `partners.capital.record` and the matching view permission. Read-only users can inspect authorized history without submitting transactions. Existing developer access controls remain enforced.
 
 | PARTNER | Enable Profit Sharing | Behavior |
 | --- | --- | --- |
-| true | OFF | Partners and capital available. Profit pages, links, percentage controls, permissions and writes hidden/blocked. |
-| true | ON | Partners, capital and authorized profit features available. |
-| false / missing / invalid | Either | All partner pages and writes return 404; partner navigation, Settings controls and related audit report records are hidden. |
+| true | OFF | Profiles and capital remain available. Profit pages, controls, permissions, records in combined payment history and writes are hidden or blocked. |
+| true | ON | Authorized partner, capital and profit features are available. |
+| false / missing / invalid | Either | Partner routes return 404 and partner navigation/settings/audit records are hidden. |
 
-Turning either switch off never deletes records. Turning it back on restores access subject to role and developer permissions. Disabling profit sharing preserves custom percentages and all allocations/payouts.
-
-The migration's `down()` is an explicit destructive schema rollback; use the feature flag to disable this module instead of rolling the migration back.
-
-Demo installations include the new tables in the existing demo reset allowlist. As with other schema additions, an older demo baseline may require deliberate recreation by the installation owner; automatic resets pause safely when its table list does not match.
+Turning a switch off preserves all data and configured effective rates; it hides access rather than pausing the earning agreement. Turning it back on recalculates from those retained dates. Profile status changes still schedule the appropriate future zero rate.
 
 ## Verification
 
-Run `php artisan test --compact tests/Feature/PartnersModuleTest.php` for flag values, access restrictions, partner maintenance, balances, filters, invalid amounts/dates, duplicate submissions, snapshots, exact allocation rounding, payout separation and preservation across switch changes. The test suite uses an isolated SQLite database. Production concurrency relies on MySQL row locks; SQLite tests verify the accounting behavior and transaction boundaries, not concurrent MySQL execution.
+Run:
 
+```sh
+php -d memory_limit=512M vendor/bin/phpunit tests/Feature/PartnersModuleTest.php tests/Feature/PartnerAutomaticProfitTest.php --no-progress
+node --test tests/partner-profit-preview.test.mjs
+npm run build
+```
 
-### Implementation verification results
+Coverage includes strict environment flags, switch combinations, role restrictions, capital separation, manual record preservation, partial percentages, future percentage changes, net profit with returns/expenses/losses, inclusive quick/custom filters, cumulative rounding, duplicate payments/adjustments and dated overdraft prevention. Browser verification uses a disposable SQLite database.
 
-- Partners feature tests: **25 passed, 237 assertions**, covering all four feature-switch combinations and strict environment values, backend restrictions, permissions, balances and retained records.
-- Related audit, account reports, demo, developer access and register feature tests: **72 passed, 1,757 assertions**.
-- Full regression run: **713 tests, 37 failures**. A separate checkout of the unchanged project produced **693 tests, the same 37 failures**; there were no newly failing test names. The latest expanded Partners tests and related integration checks were rerun after the final access changes.
-- Browser checks on disposable SQLite data: investment recorded; a 100.01 manual profit allocation at 60%/40% produced 60.01/40.00; a 10.01 payout left 50.00 unpaid profit and did not change the 1,000.50 capital balance. Turning profit sharing off hid profit details and retained all rows. A separate server with PARTNER=false hid all partner links and returned 404 for a direct capital URL. The mobile partner page fit without horizontal overflow.
-- PHP syntax checks passed for all 28 changed/new PHP files; Blade views compiled; the new PHP files passed Pint; `git diff --check` passed.
-
-The main application's `.env` and working database were left unchanged. Run the setup commands above to activate the module on that installation. The full regression suite needs more than the local PHP default of 128 MB for its PDF tests; the comparison used `php -d memory_limit=1G vendor/bin/phpunit`.
+Latest verification: **144 PHP tests, 2,192 assertions** passed across partner, automatic profit, developer access, audit, account report and return suites. All four JavaScript decimal-preview checks and the production asset build passed. Browser checks confirmed 10% of 696 = 69.60, a -9.60 adjustment plus a 20.00 payout left 40.00, quick/custom date filtering worked, and the 390px mobile layout had no page overflow or console errors. The additive automatic-profit migration was applied successfully to the local MySQL database; a repeat reported nothing to migrate. Existing financial agreements were not seeded or changed by that migration.

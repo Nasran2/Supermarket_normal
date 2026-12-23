@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\PartnerProfitService;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Model;
 
@@ -32,10 +33,8 @@ class Partner extends Model
 
     public function profitTotals(): array
     {
-        $rows = $this->profitTransactions;
-        $allocated = Money::sum($rows->where('type', 'ALLOCATION')->pluck('amount'));
-        $paid = Money::sum($rows->where('type', 'PAYOUT')->pluck('amount'));
+        $totals = app(PartnerProfitService::class)->cumulative(today()->toDateString())['accounts'][$this->id];
 
-        return ['allocated' => $allocated, 'paid' => $paid, 'balance' => Money::sub($allocated, $paid)];
+        return array_intersect_key($totals, array_flip(['allocated', 'paid', 'balance']));
     }
 }

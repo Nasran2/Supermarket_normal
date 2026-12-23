@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\Partner;
 use App\Models\PartnerCapitalTransaction;
+use App\Models\PartnerProfitAdjustment;
 use App\Models\PartnerProfitBatch;
+use App\Models\PartnerProfitRate;
 use App\Models\PartnerProfitTransaction;
 use App\Models\Setting;
 use App\Support\Audit;
@@ -89,11 +91,56 @@ class PartnerLedgerService
                 return $existing;
             }
             $this->assertActive($partner);
-            $this->validateBalance($partner->profitTransactions()->orderBy('transaction_date')->orderBy('id')->get(), $data, 'ALLOCATION');
+            $dates = $partner->profitTransactions()->where('type', 'PAYOUT')->whereDate('transaction_date', '>=', $data['transaction_date'])->pluck('transaction_date')->map(fn ($date) => $date->toDateString());
+            foreach ($dates->push($data['transaction_date'], today()->toDateString())->unique() as $date) {
+                $balance = app(PartnerProfitService::class)->cumulative($date)['accounts'][$partner->id]['balance'];
+                if (Money::compare($balance, $data['amount']) < 0) {
+                    throw ValidationException::withMessages(['amount' => 'This payment exceeds the available dated unpaid profit. Check the amount and date.']);
+                }
+            }
             $row = $partner->profitTransactions()->create($data + ['user_id' => auth()->id()]);
             Audit::record('partners.profit.pay', $row, [], $row->toArray());
 
             return $row;
+        }, 3);
+    }
+
+    public function savePercentages(array $input): void
+    {
+        abort_unless(Partners::enabled(), 404);
+        $data = Validator::make($input, [
+            'shares' => ['required', 'array'],
+            'shares.*' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:100'],
+            'start_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+        ])->validate();
+
+        DB::transaction(function () use ($data) {
+            $this->lockProfitSetting();
+            $partners = Partner::orderBy('id')->lockForUpdate()->get()->where('active', true);
+            $expected = $partners->pluck('id')->map(fn ($id) => (string) $id)->sort()->values()->all();
+            $submitted = collect(array_keys($data['shares']))->map(fn ($id) => (string) $id)->sort()->values()->all();
+            if ($expected !== $submitted) {
+                throw ValidationException::withMessages(['shares' => 'The active partner list changed. Reload the page and enter percentages for every active partner.']);
+            }
+            if (Money::compare(Money::sum($data['shares']), '100.00') > 0) {
+                throw ValidationException::withMessages(['shares' => 'Partner percentages cannot exceed 100% in total. The rest stays with the business.']);
+            }
+            $started = PartnerProfitRate::exists();
+            if ($started && ! empty($data['start_date'])) {
+                throw ValidationException::withMessages(['start_date' => 'Automatic sharing has already started. Percentage changes apply from tomorrow.']);
+            }
+            $date = $started ? today()->addDay()->toDateString() : ($data['start_date'] ?? today()->toDateString());
+            foreach ($partners as $partner) {
+                $percentage = Money::round((string) $data['shares'][$partner->id]);
+                if ($partner->profit_percentage === $percentage && PartnerProfitRate::where('partner_id', $partner->id)->exists()) {
+                    continue;
+                }
+                $before = ['profit_percentage' => $partner->profit_percentage];
+                $partner->update(['profit_percentage' => $percentage]);
+                $this->writeRate($partner, $date, $percentage);
+                Audit::record('partners.profit.percentages', $partner, $before, ['profit_percentage' => $percentage]);
+            }
+            $this->assertRateLimit();
         }, 3);
     }
 
@@ -113,30 +160,23 @@ class PartnerLedgerService
 
                 return $existing;
             }
+            if (PartnerProfitRate::exists()) {
+                throw ValidationException::withMessages(['amount' => 'Profit is now calculated automatically. Use a dated adjustment to record a correction.']);
+            }
             if (PartnerProfitBatch::whereDate('period_start', '<=', $data['period_end'])->whereDate('period_end', '>=', $data['period_start'])->exists()) {
                 throw ValidationException::withMessages(['period_start' => 'This period overlaps an existing profit allocation. Choose a period that has not been allocated.']);
             }
             $partners = Partner::where('active', true)->orderBy('id')->lockForUpdate()->get();
-            if (Money::compare(Money::sum($partners->pluck('profit_percentage')), '100.00') !== 0) {
-                throw ValidationException::withMessages(['amount' => 'Active partners’ custom percentages must total exactly 100%. Edit their percentages before allocating.']);
+            if (Money::compare(Money::sum($partners->pluck('profit_percentage')), '100.00') > 0) {
+                throw ValidationException::withMessages(['amount' => 'Partner percentages cannot exceed 100%. The remainder stays with the business.']);
             }
-            $shares = [];
+            $exact = [];
             foreach ($partners as $partner) {
-                $exact = BigDecimal::of($data['amount'])->multipliedBy($partner->profit_percentage)->dividedBy(100, 6, RoundingMode::UNNECESSARY);
-                $amount = (string) $exact->toScale(2, RoundingMode::DOWN);
-                $shares[] = ['partner' => $partner, 'amount' => $amount, 'remainder' => $exact->minus($amount)];
+                $exact[$partner->id] = BigDecimal::of($data['amount'])->multipliedBy($partner->profit_percentage)->dividedBy(100, 6, RoundingMode::UNNECESSARY);
             }
-            // Largest remainders get the leftover cents; ties follow partner ID order.
-            usort($shares, fn ($a, $b) => $b['remainder']->compareTo($a['remainder']));
-            $remaining = Money::sub($data['amount'], Money::sum(array_column($shares, 'amount')));
-            foreach ($shares as &$share) {
-                if (Money::compare($remaining, 0) <= 0) {
-                    break;
-                }
-                $share['amount'] = Money::add($share['amount'], '0.01');
-                $remaining = Money::sub($remaining, '0.01');
-            }
-            unset($share);
+            $sum = array_reduce($exact, fn ($sum, $amount) => $sum->plus($amount), BigDecimal::zero());
+            $amounts = PartnerProfitService::splitExact($exact + ['business' => BigDecimal::of($data['amount'])->minus($sum)], $data['amount']);
+            $shares = $partners->map(fn ($partner) => ['partner' => $partner, 'amount' => $amounts[$partner->id]]);
             $batch = PartnerProfitBatch::create($data + ['user_id' => auth()->id(), 'source' => 'MANUAL']);
             foreach ($shares as $share) {
                 // Retain zero shares too, so the full percentage snapshot remains available.
@@ -150,6 +190,75 @@ class PartnerLedgerService
             Audit::record('partners.profit.batch', $batch, [], $batch->toArray());
 
             return $batch;
+        }, 3);
+    }
+
+    public function lockConfiguration(): void
+    {
+        Setting::where('key', 'partner_profit_sharing')->lockForUpdate()->first();
+    }
+
+    /** Called inside the profile transaction, after locking configuration first. */
+    public function syncProfileRate(Partner $partner, array $before, bool $percentageSubmitted): void
+    {
+        $hasRate = PartnerProfitRate::where('partner_id', $partner->id)->exists();
+        if (! $hasRate && (! $percentageSubmitted || ! $partner->active || Money::compare($partner->profit_percentage ?? '0', '0') === 0)) {
+            return;
+        }
+        $changed = ($before['active'] ?? null) !== $partner->active || Money::compare((string) ($before['profit_percentage'] ?? 0), $partner->profit_percentage) !== 0;
+        if ((! $hasRate && ! $percentageSubmitted) || ($hasRate && ! $changed)) {
+            return;
+        }
+        $date = $hasRate ? today()->addDay()->toDateString() : today()->toDateString();
+        $this->writeRate($partner, $date, $partner->active ? $partner->profit_percentage : '0.00');
+        $this->assertRateLimit();
+    }
+
+    private function writeRate(Partner $partner, string $date, string $percentage): void
+    {
+        $row = PartnerProfitRate::firstOrNew(['partner_id' => $partner->id, 'effective_from' => $date]);
+        $before = $row->exists ? $row->toArray() : [];
+        $row->fill(['percentage' => $percentage, 'user_id' => auth()->id()])->save();
+        Audit::record('partners.profit.rate', $row, $before, $row->toArray());
+    }
+
+    private function assertRateLimit(): void
+    {
+        $rates = PartnerProfitRate::orderBy('effective_from')->orderBy('id')->get();
+        foreach ($rates->pluck('effective_from')->map->toDateString()->unique() as $date) {
+            $current = $rates->filter(fn ($r) => $r->effective_from->toDateString() <= $date)->groupBy('partner_id')->map->last();
+            if (Money::compare(Money::sum($current->pluck('percentage')), '100') > 0) {
+                throw ValidationException::withMessages(['shares' => 'These percentages exceed 100% on '.$date.'. Update the partner percentages together on Profit sharing.']);
+            }
+        }
+    }
+
+    public function adjust(Partner $partner, array $input): PartnerProfitAdjustment
+    {
+        abort_unless(Partners::enabled(), 404);
+        $data = Validator::make($input, [
+            'transaction_date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'amount' => ['required', 'numeric', 'regex:/^-?\\d{1,12}(\\.\\d{1,2})?$/D', 'not_in:0', 'min:-999999999999.99', 'max:999999999999.99'],
+            'reason' => ['required', 'string', 'max:2000'], 'request_token' => ['required', 'uuid'],
+        ])->validate();
+        $data['amount'] = Money::round($data['amount']);
+        if (Money::compare($data['amount'], '0') === 0 || trim($data['reason']) === '') {
+            throw ValidationException::withMessages(['amount' => 'Enter a non-zero correction and a reason.']);
+        }
+
+        return DB::transaction(function () use ($partner, $data) {
+            $this->lockProfitSetting();
+            $partner = Partner::whereKey($partner->id)->lockForUpdate()->firstOrFail();
+            if ($existing = PartnerProfitAdjustment::where('request_token', $data['request_token'])->first()) {
+                $this->assertRetry($existing, $data + ['partner_id' => $partner->id]);
+
+                return $existing;
+            }
+            $this->assertActive($partner);
+            $row = PartnerProfitAdjustment::create($data + ['partner_id' => $partner->id, 'user_id' => auth()->id()]);
+            Audit::record('partners.profit.adjust', $row, [], $row->toArray());
+
+            return $row;
         }, 3);
     }
 

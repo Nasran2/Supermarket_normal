@@ -6,12 +6,17 @@ use App\Http\Controllers\BarcodePresetController;
 use App\Http\Controllers\ChequeController;
 use App\Http\Controllers\CustomerPaymentController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DeveloperController;
 use App\Http\Controllers\DocumentationController;
 use App\Http\Controllers\ExpiryController;
 use App\Http\Controllers\Hr\PayrollController;
 use App\Http\Controllers\Hr\StaffController;
 use App\Http\Controllers\Hr\WorkforceController;
+use App\Http\Controllers\InstallerController;
+use App\Http\Controllers\MigrationController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\ProductTranslationController;
+use App\Http\Controllers\PublicBillController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchasePaymentController;
 use App\Http\Controllers\RegisterController;
@@ -24,52 +29,57 @@ use App\Http\Controllers\SmsSettingsController;
 use App\Http\Controllers\StockBatchController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\StockPriceController;
+use App\Http\Controllers\SuperAdminAuthController;
+use App\Http\Controllers\SuperAdminController;
 use App\Http\Controllers\SupplierAccountController;
 use App\Http\Controllers\TaxInvoiceController;
 use App\Http\Controllers\TransactionReturnController;
-use App\Http\Controllers\SuperAdminAuthController;
-use App\Http\Controllers\SuperAdminController;
+use App\Http\Middleware\BusinessContext;
+use App\Http\Middleware\DemoMode;
+use App\Http\Middleware\DeveloperAuthenticated;
+use App\Http\Middleware\DeveloperControls;
 use App\Http\Middleware\HrEnabled;
 use App\Http\Middleware\SaleVisibility;
+use App\Http\Middleware\SystemActive;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('developer')->name('developer.')->withoutMiddleware([
-    \App\Http\Middleware\BusinessContext::class,
-    \App\Http\Middleware\DemoMode::class,
-    \App\Http\Middleware\SystemActive::class,
-    \App\Http\Middleware\DeveloperControls::class,
+    BusinessContext::class,
+    DemoMode::class,
+    SystemActive::class,
+    DeveloperControls::class,
 ])->group(function () {
-    Route::get('/login', [\App\Http\Controllers\DeveloperController::class, 'login'])->name('login');
-    Route::post('/login', [\App\Http\Controllers\DeveloperController::class, 'authenticate'])->middleware('throttle:10,1')->name('authenticate');
-    Route::middleware(\App\Http\Middleware\DeveloperAuthenticated::class)->group(function () {
-        Route::get('/', [\App\Http\Controllers\DeveloperController::class, 'index'])->name('controls');
-        Route::put('/controls', [\App\Http\Controllers\DeveloperController::class, 'update'])->name('update');
-        Route::post('/logout', [\App\Http\Controllers\DeveloperController::class, 'logout'])->name('logout');
+    Route::get('/login', [DeveloperController::class, 'login'])->name('login');
+    Route::post('/login', [DeveloperController::class, 'authenticate'])->middleware('throttle:10,1')->name('authenticate');
+    Route::middleware(DeveloperAuthenticated::class)->group(function () {
+        Route::get('/', [DeveloperController::class, 'index'])->name('controls');
+        Route::put('/controls', [DeveloperController::class, 'update'])->name('update');
+        Route::post('/logout', [DeveloperController::class, 'logout'])->name('logout');
     });
 });
 
 Route::prefix('twininstall')->name('installer.')->withoutMiddleware([
-    \App\Http\Middleware\BusinessContext::class,
-    \App\Http\Middleware\DemoMode::class,
-    \App\Http\Middleware\SystemActive::class,
+    BusinessContext::class,
+    DemoMode::class,
+    SystemActive::class,
 ])->group(function () {
-    Route::get('/', [\App\Http\Controllers\InstallerController::class, 'show'])->name('show');
-    Route::post('/', [\App\Http\Controllers\InstallerController::class, 'store'])->middleware('throttle:5,1')->name('store');
+    Route::get('/', [InstallerController::class, 'show'])->name('show');
+    Route::post('/', [InstallerController::class, 'store'])->middleware('throttle:5,1')->name('store');
 });
 Route::redirect('/install', '/twininstall');
 Route::redirect('/setup', '/twininstall');
 
 Route::prefix('migration')->name('migration.')->withoutMiddleware([
-    \App\Http\Middleware\BusinessContext::class,
-    \App\Http\Middleware\DemoMode::class,
-    \App\Http\Middleware\SystemActive::class,
+    BusinessContext::class,
+    DemoMode::class,
+    SystemActive::class,
 ])->group(function () {
-    Route::get('/', [\App\Http\Controllers\MigrationController::class, 'index'])->name('index');
-    Route::post('/run', [\App\Http\Controllers\MigrationController::class, 'run'])->middleware('throttle:10,1')->name('run');
-    Route::post('/cache', [\App\Http\Controllers\MigrationController::class, 'clearCache'])->middleware('throttle:10,1')->name('cache');
-    Route::post('/storage-link', [\App\Http\Controllers\MigrationController::class, 'storageLink'])->middleware('throttle:10,1')->name('storage-link');
-    Route::post('/unlock', [\App\Http\Controllers\MigrationController::class, 'unlock'])->middleware('throttle:10,1')->name('unlock');
-    Route::post('/lock', [\App\Http\Controllers\MigrationController::class, 'lock'])->name('lock');
+    Route::get('/', [MigrationController::class, 'index'])->name('index');
+    Route::post('/run', [MigrationController::class, 'run'])->middleware('throttle:10,1')->name('run');
+    Route::post('/cache', [MigrationController::class, 'clearCache'])->middleware('throttle:10,1')->name('cache');
+    Route::post('/storage-link', [MigrationController::class, 'storageLink'])->middleware('throttle:10,1')->name('storage-link');
+    Route::post('/unlock', [MigrationController::class, 'unlock'])->middleware('throttle:10,1')->name('unlock');
+    Route::post('/lock', [MigrationController::class, 'lock'])->name('lock');
 });
 Route::redirect('/migrate', '/migration');
 Route::redirect('/migrations', '/migration');
@@ -78,6 +88,9 @@ Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'login'])->name('login');
     Route::post('/login', [AuthController::class, 'authenticate'])->middleware('throttle:20,1');
 });
+Route::get('/b/{token}', [PublicBillController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:60,1')->name('bills.public');
+
 Route::get('/r/{token}', [SmsController::class, 'publicReceipt'])
     ->where('token', '[A-Za-z0-9]{64}')->middleware(['sms-feature', 'throttle:60,1'])->name('receipts.public');
 
@@ -234,6 +247,7 @@ Route::middleware(['auth', 'auth.session', SaleVisibility::class])->group(functi
     Route::put('/stock/{product}/adjust', [StockController::class, 'update'])->name('stock.update');
     Route::post('/units/{unit}/default', [StockPriceController::class, 'defaultUnit'])->middleware(['unit-feature', 'permission:units.set_default'])->name('units.default');
     Route::put('/stock-prices/{layer}', [StockPriceController::class, 'reprice'])->middleware('permission:products.manage_prices')->name('stock-prices.update');
+    Route::post('/products/arabic-name/suggest', [ProductTranslationController::class, 'suggest'])->middleware(['permission:products.create|products.edit', 'throttle:20,1'])->name('products.arabic-name.suggest');
     Route::middleware('unit-resources')->prefix('manage/{resource}')->name('manage.')->group(function () {
         Route::get('/', [ResourceController::class, 'index'])->name('index');
         Route::get('/create', [ResourceController::class, 'create'])->name('create');
@@ -295,9 +309,9 @@ Route::prefix('superadmin')
     ->name('superadmin.')
     ->middleware(['superadmin.enabled'])
     ->withoutMiddleware([
-        \App\Http\Middleware\BusinessContext::class,
-        \App\Http\Middleware\DemoMode::class,
-        \App\Http\Middleware\SystemActive::class,
+        BusinessContext::class,
+        DemoMode::class,
+        SystemActive::class,
     ])
     ->group(function () {
 
@@ -344,3 +358,5 @@ Route::prefix('superadmin')
 require __DIR__.'/repairs.php';
 
 require __DIR__.'/partners.php';
+
+require __DIR__.'/agents.php';

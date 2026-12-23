@@ -11,7 +11,9 @@ use App\Models\SaleReturn;
 use App\Models\SaleReturnItem;
 use App\Models\Unit;
 use App\Models\User;
+use App\Support\Agents;
 use App\Support\Audit;
+use App\Support\BillLanguage;
 use App\Support\Money;
 use App\Support\Units;
 use Illuminate\Support\Facades\DB;
@@ -21,8 +23,9 @@ class SaleService
 {
     public function __construct(private SettingsService $settings, private SplitPaymentService $payments, private StockService $stock, private RegisterService $registers) {}
 
-    public function quote(array $data, User $user, bool $lock = false, ?Sale $editing = null, bool $historicalExchange = false, array $returnCredits = [], ?array $taxSettings = null, array $originalProductIds = []): array
+    public function quote(array $data, User $user, bool $lock = false, ?Sale $editing = null, bool $historicalExchange = false, array $returnCredits = [], ?array $taxSettings = null, array $originalProductIds = [], array $originalNames = []): array
     {
+        $agents = app(AgentSelectionService::class)->snapshots($data, $user, $lock);
         abort_if(count($data['payments'] ?? []) > 1 && ! $user->hasPermission('pos.split_payment'), 403);
         abort_if(! empty($data['allow_due']) && ! $user->hasPermission('pos.due_sale'), 403);
         $ids = array_column($data['items'], 'product_id');
@@ -41,6 +44,7 @@ class SaleService
             }
         }
         $originalProductIds = $editing?->items->pluck('product_id')->all() ?? $originalProductIds;
+        $originalNames = $editing?->items->keyBy('product_id')->map(fn ($item) => ['name' => $item->name, 'name_ar' => $item->name_ar])->all() ?? $originalNames;
         $reserved = [];
         $lines = [];
         $subtotal = '0.00';
@@ -82,7 +86,7 @@ class SaleService
             }
             $subtotal = Money::add($subtotal, $adjustment['line_subtotal']);
             $cost = Money::add($cost, $allocation['cogs_total']);
-            $lines[] = ['track_stock' => $p->track_stock, 'use_default_discount' => $useDefault, 'product_id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'unit' => $selected['short_name'], 'unit_id' => $selected['id'], 'base_quantity' => $baseQuantity, 'base_cost' => ($allocation['base_cost'] ?? $allocation['allocations'][0]['cost_price']), 'quantity' => Money::quantity('0', $q), 'cost' => $units->rate(($allocation['base_cost'] ?? $allocation['allocations'][0]['cost_price']), $selected['base_quantity'], $selected['converted_quantity'])] + $adjustment + $allocation;
+            $lines[] = ['track_stock' => $p->track_stock, 'use_default_discount' => $useDefault, 'product_id' => $p->id, 'name' => $originalNames[$p->id]['name'] ?? $p->name, 'name_ar' => array_key_exists($p->id, $originalNames) ? $originalNames[$p->id]['name_ar'] : (BillLanguage::enabled() && $p->arabic_enabled ? $p->name_ar : null), 'sku' => $p->sku, 'unit' => $selected['short_name'], 'unit_id' => $selected['id'], 'base_quantity' => $baseQuantity, 'base_cost' => ($allocation['base_cost'] ?? $allocation['allocations'][0]['cost_price']), 'quantity' => Money::quantity('0', $q), 'cost' => $units->rate(($allocation['base_cost'] ?? $allocation['allocations'][0]['cost_price']), $selected['base_quantity'], $selected['converted_quantity'])] + $adjustment + $allocation;
         }
         $invoiceDiscount = app(SaleLineService::class)->billDiscount($data, Money::sub($subtotal, $lineDiscounts));
         $discount = Money::add($lineDiscounts, $invoiceDiscount);
@@ -110,6 +114,10 @@ class SaleService
             }
         }
         $quote = ['tax' => $tax, 'items' => $lines, 'subtotal' => $subtotal, 'discount' => $discount, 'line_discounts' => $lineDiscounts, 'invoice_discount' => $invoiceDiscount, 'sale_amount' => $amount, 'cost_total' => $cost] + $charge;
+        if (Agents::enabled()) {
+            $quote['agent_snapshot'] = $agents[0] ?? null;
+            $quote['agent_snapshots'] = $agents;
+        }
         $quote['quote_hash'] = hash_hmac('sha256', json_encode($quote), config('app.key'));
 
         return $quote;
@@ -117,6 +125,7 @@ class SaleService
 
     public function publicQuote(array $quote, User $user): array
     {
+        unset($quote['agent_snapshot'], $quote['agent_snapshots']);
         if (! $user->hasPermission('products.view_cost')) {
             unset($quote['cost_total']);
             foreach ($quote['items'] as &$item) {
@@ -155,7 +164,7 @@ class SaleService
             $payments = $this->payments->settle($data, $quote);
             $soldAt = now();
             $invoice = app(DocumentNumberService::class)->next('SALE', $soldAt);
-            $sale = Sale::create(['tax' => $quote['tax'] ?? null, 'invoice' => $invoice, 'checkout_token' => $data['checkout_token'], 'user_id' => $user->id, 'register_id' => $register->id, 'customer_id' => $data['customer_id'] ?? null, 'sold_at' => $soldAt, 'subtotal' => $quote['subtotal'], 'discount' => $quote['discount'], 'sale_amount' => $quote['sale_amount'], 'processing_charge' => $quote['processing_charge'], 'customer_payable' => $quote['customer_payable'], 'cost_total' => $quote['cost_total'], 'notes' => $data['notes'] ?? null]);
+            $sale = Sale::create([...(Agents::enabled() ? ['agent_id' => $quote['agent_snapshot']['id'] ?? null] : []), 'tax' => $quote['tax'] ?? null, 'invoice' => $invoice, 'checkout_token' => $data['checkout_token'], 'user_id' => $user->id, 'register_id' => $register->id, 'customer_id' => $data['customer_id'] ?? null, 'sold_at' => $soldAt, 'subtotal' => $quote['subtotal'], 'discount' => $quote['discount'], 'sale_amount' => $quote['sale_amount'], 'processing_charge' => $quote['processing_charge'], 'customer_payable' => $quote['customer_payable'], 'cost_total' => $quote['cost_total'], 'notes' => $data['notes'] ?? null]);
             foreach ($quote['items'] as $line) {
                 $item = $sale->items()->create(array_diff_key($line, ['allocations' => true]));
                 $p = Product::findOrFail($line['product_id']);
@@ -177,6 +186,7 @@ class SaleService
                 ]);
                 app(PaymentChargeService::class)->createProcessingExpense($payment);
             }
+            app(AgentCommissionService::class)->allocate($sale, $quote['agent_snapshots'] ?? [], $user->id);
             Audit::record('sale.complete', $sale, [], $quote);
 
             return $sale->fresh();
@@ -228,6 +238,7 @@ class SaleService
             }
             Expense::where('sale_id', $sale->id)->where('type', 'AUTOMATIC')->update(['status' => 'REVERSED']);
             $sale->update(['status' => 'VOIDED', 'voided_by' => $userId, 'voided_at' => now(), 'void_reason' => $reason]);
+            app(AgentCommissionService::class)->reconcile($sale, 'void', 'Sale cancelled', $userId);
             Audit::record('sale.void', $sale, [], ['reason' => $reason]);
         }, 3);
     }

@@ -13,8 +13,8 @@ final class Partners
         'deactivate' => 'Deactivate partners',
         'capital.view' => 'View capital history',
         'capital.record' => 'Record capital investments and withdrawals',
-        'profit.view' => 'View profit allocations and payouts',
-        'profit.allocate' => 'Allocate profit using custom percentages',
+        'profit.view' => 'View automatic profit shares, adjustments and payouts',
+        'profit.allocate' => 'Manage profit percentages and adjustments',
         'profit.pay' => 'Record profit payouts',
         'manage_settings' => 'Manage partner settings',
     ];

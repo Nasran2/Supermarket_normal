@@ -48,6 +48,14 @@ final class Navigation
             }
         }
 
+        if ($user->hasPermission('agents.view')) {
+            return route('agents.index');
+        }
+
+        if ($user->hasPermission('agents.commission.view')) {
+            return route('agents.payments.index');
+        }
+
         return route('profile');
     }
 }

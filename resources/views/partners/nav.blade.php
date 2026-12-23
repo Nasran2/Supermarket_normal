@@ -1,6 +1,7 @@
-<div class="page-actions mb-6">
-@can('partners.view')<a class="btn secondary" href="{{ route('partners.index') }}">Partners</a>@endcan
-@can('partners.capital.view')<a class="btn secondary" href="{{ route('partners.capital.index') }}">Capital history</a>@endcan
-@can('partners.profit.view')<a class="btn secondary" href="{{ route('partners.profit.index') }}">Profit sharing</a>@endcan
-@can('partners.manage_settings')<a class="btn secondary" href="{{ route('settings.edit','partners') }}">Partner settings</a>@endcan
-</div>
+<nav class="partner-tabs" aria-label="Partner accounts">
+    @can('partners.view')<a href="{{ route('partners.index') }}" class="{{ request()->routeIs('partners.index','partners.show','partners.create','partners.edit')?'active':'' }}" @if(request()->routeIs('partners.index','partners.show','partners.create','partners.edit'))aria-current="page"@endif><x-icon name="users" :size="17"/>Partners</a>@endcan
+    @can('partners.capital.view')<a href="{{ route('partners.capital.index') }}" class="{{ request()->routeIs('partners.capital.*')?'active':'' }}" @if(request()->routeIs('partners.capital.*'))aria-current="page"@endif><x-icon name="wallet" :size="17"/>Capital history</a>@endcan
+    @can('partners.profit.view')<a href="{{ route('partners.profit.index') }}" class="{{ request()->routeIs('partners.profit.*')?'active':'' }}" @if(request()->routeIs('partners.profit.*'))aria-current="page"@endif><x-icon name="chart-no-axes-combined" :size="17"/>Profit sharing</a>@endcan
+    @if(auth()->user()->hasPermission('partners.capital.view') || auth()->user()->hasPermission('partners.profit.view'))<a href="{{ route('partners.payments.index') }}" class="{{ request()->routeIs('partners.payments.*')?'active':'' }}" @if(request()->routeIs('partners.payments.*'))aria-current="page"@endif><x-icon name="banknote" :size="17"/>Record payments</a>@endif
+    @can('partners.manage_settings')<a href="{{ route('settings.edit','partners') }}"><x-icon name="settings-2" :size="17"/>Partner settings</a>@endcan
+</nav>

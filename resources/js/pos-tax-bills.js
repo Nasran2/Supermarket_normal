@@ -1,3 +1,4 @@
+import { billLanguageEnabled, chooseBillLanguage, withBillLanguage } from './bill-language.js';
 export function setupTaxBills({ showReceipt, onCustomerSaved = () => {} }) {
   const $ = (id) => document.getElementById(id);
   const chooser = $('bill-type-dialog');
@@ -8,7 +9,8 @@ export function setupTaxBills({ showReceipt, onCustomerSaved = () => {} }) {
   const printDialog = $('tax-receipt-dialog');
   const printFrame = $('tax-receipt-frame');
   let printVersion = 0,
-    downloadUrl;
+    downloadUrl,
+    currentPrintResult;
   const fields = ['name', 'tax_number', 'phone', 'address'];
   const supplierKeys = ['business_name', 'tax_number', 'phone', 'address'];
   const supplierSection = $('tax-supplier-section');
@@ -157,7 +159,17 @@ export function setupTaxBills({ showReceipt, onCustomerSaved = () => {} }) {
     fillCustomer(data.customer);
     populateSupplier(data);
   }
-  function showTaxPrint(result) {
+  async function showTaxPrint(result) {
+    if (billLanguageEnabled()) {
+      const language = await chooseBillLanguage();
+      if (!language) return;
+      result = {
+        ...result,
+        preview_url: withBillLanguage(result.preview_url, language),
+        download_url: withBillLanguage(result.download_url, language),
+      };
+    }
+    currentPrintResult = result;
     const version = ++printVersion;
     downloadUrl = result.download_url;
     details.close();
@@ -167,7 +179,7 @@ export function setupTaxBills({ showReceipt, onCustomerSaved = () => {} }) {
     $('next-sale-tax-label').textContent = $('product-search') ? 'Next sale' : 'Done';
     $('tax-receipt-external').href = result.preview_url;
     $('print-tax-receipt').disabled = true;
-    printFrame.onload = () => {
+    printFrame.onload = async () => {
       if (version !== printVersion || !printDialog.open) return;
       if (!printFrame.contentDocument?.querySelector('[data-tax-invoice]')) {
         notice(
@@ -180,13 +192,19 @@ export function setupTaxBills({ showReceipt, onCustomerSaved = () => {} }) {
       printFrame.contentWindow.addEventListener('afterprint', () => {
         if (printDialog.open) $('print-tax-receipt').focus();
       });
+      if (billLanguageEnabled()) {
+        await printFrame.contentDocument?.fonts?.ready;
+        if (version !== printVersion || !printDialog.open) return;
+      }
       $('print-tax-receipt').disabled = false;
       $('print-tax-receipt').focus();
       printFrame.contentWindow.focus();
       printFrame.contentWindow.print();
     };
-    printDialog.showModal();
-    printFrame.src = result.preview_url + '?embed=1';
+    if (!printDialog.open) printDialog.showModal();
+    const previewUrl = new URL(result.preview_url, location.href);
+    previewUrl.searchParams.set('embed', '1');
+    printFrame.src = previewUrl.href;
   }
   function closeTaxPrint() {
     ++printVersion;
@@ -232,6 +250,10 @@ export function setupTaxBills({ showReceipt, onCustomerSaved = () => {} }) {
     closeTaxPrint();
   });
   $('print-tax-receipt').addEventListener('click', () => {
+    if (billLanguageEnabled()) {
+      showTaxPrint(currentPrintResult);
+      return;
+    }
     printFrame.contentWindow.focus();
     printFrame.contentWindow.print();
   });
@@ -251,7 +273,7 @@ export function setupTaxBills({ showReceipt, onCustomerSaved = () => {} }) {
   async function issue(data) {
     const result = await json(sale.tax_store_url, data);
     if (result.customer) onCustomerSaved(result.customer);
-    showTaxPrint(result);
+    await showTaxPrint(result);
   }
   function back() {
     if (busy) return;
@@ -292,7 +314,7 @@ export function setupTaxBills({ showReceipt, onCustomerSaved = () => {} }) {
     try {
       const data = await json(sale.tax_context_url);
       if (data.issued) {
-        showTaxPrint(data);
+        await showTaxPrint(data);
         return;
       }
       populate(data);

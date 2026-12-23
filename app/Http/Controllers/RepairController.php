@@ -20,6 +20,7 @@ use App\Services\Repair\RepairReporting;
 use App\Services\Repair\RepairWorkflow;
 use App\Services\ResourceService;
 use App\Support\Audit;
+use App\Support\BillLanguage;
 use App\Support\Demo;
 use App\Support\Money;
 use App\Support\RepairReceipt;
@@ -252,6 +253,7 @@ class RepairController extends Controller
         abort_unless($request->user()->hasPermission('products.create'), 403);
 
         $validated = $request->validate([
+            ...BillLanguage::enabled() ? ['name_ar' => ['nullable', 'string', 'max:255'], 'arabic_enabled' => ['sometimes', 'boolean']] : [],
             'name' => ['required', 'string', 'max:255'],
             'sku' => ['nullable', 'string', 'max:255', 'unique:products,sku'],
             'unit_id' => ['nullable', 'integer', 'exists:units,id'],
@@ -294,7 +296,7 @@ class RepairController extends Controller
             ],
         ];
 
-        $product = $service->save('products', $payload);
+        $product = $service->save('products', $payload + array_intersect_key($validated, array_flip(['name_ar', 'arabic_enabled'])));
 
         return response()->json([
             'id' => $product->id,

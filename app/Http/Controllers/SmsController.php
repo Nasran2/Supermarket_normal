@@ -3,13 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\RepairJob;
 use App\Models\Sale;
 use App\Models\SmsMessage;
+use App\Services\QrBillingService;
 use App\Services\SettingsService;
 use App\Services\SmsService;
 use App\Services\SmsSettingsService;
 use App\Services\SmsTemplateService;
+use App\Support\BillLanguage;
 use App\Support\Money;
+use App\Support\Repairs;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,10 +28,10 @@ class SmsController extends Controller
         $customers = Customer::withDueBalances()->where('active', true)
             ->when($data['q'] ?? '', fn ($query, $q) => $query->where(fn ($query) => $query->where('name', 'like', '%'.$q.'%')->orWhere('phone', 'like', '%'.$q.'%')))
             ->orderBy('name')->paginate(50)->withQueryString();
-        $history = SmsMessage::when(! \App\Support\Repairs::sms() || ! $request->user()->hasPermission('repairs.view'),
+        $history = SmsMessage::when(! Repairs::sms() || ! $request->user()->hasPermission('repairs.view'),
             fn ($query) => $query->whereNull('repair_job_id'),
             fn ($query) => $query->where(fn ($q) => $q->whereNull('repair_job_id')
-                ->orWhereIn('repair_job_id', \App\Models\RepairJob::visibleTo()->select('id'))))->when(! $request->user()->isAdministrator(), fn ($query) => $query->where('user_id', $request->user()->id));
+                ->orWhereIn('repair_job_id', RepairJob::visibleTo()->select('id'))))->when(! $request->user()->isAdministrator(), fn ($query) => $query->where('user_id', $request->user()->id));
         $summary = (clone $history)->selectRaw("COUNT(*) AS total, SUM(CASE WHEN status='SENT' THEN 1 ELSE 0 END) AS sent, SUM(CASE WHEN status IN ('PENDING','SENDING') THEN 1 ELSE 0 END) AS pending, SUM(CASE WHEN status IN ('FAILED','UNKNOWN') THEN 1 ELSE 0 END) AS attention")->first();
         $messages = $history->when($data['status'] ?? '', fn ($query, $status) => $status === 'attention' ? $query->whereIn('status', ['FAILED', 'UNKNOWN']) : $query->where('status', $status))
             ->latest('id')->paginate(20, ['*'], 'history_page')->withQueryString();
@@ -195,7 +199,7 @@ class SmsController extends Controller
         return redirect()->route('sms.index')->with('success', count($preview['recipients']).' messages queued. The scheduled SMS sender processes them every minute.');
     }
 
-    public function publicReceipt(string $token)
+    public function publicReceipt(Request $request, string $token)
     {
         $sale = Sale::where('receipt_token', $token)->firstOrFail();
         $sale->load(['items.allocations', 'user', 'customer', 'payments', 'returns', 'collections']);
@@ -203,7 +207,9 @@ class SmsController extends Controller
             $sale->load('payments.cheque');
         }
 
-        return response()->view('sales.receipt', ['sale' => $sale, 'publicReceipt' => true])->withHeaders([
+        $billLanguage = BillLanguage::resolve($request);
+
+        return response()->view('sales.receipt', ['sale' => $sale, 'publicReceipt' => true, 'billLanguage' => $billLanguage, 'qrBill' => app(QrBillingService::class)->forSale($sale)])->withHeaders([
             'X-Robots-Tag' => 'noindex, nofollow', 'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer',
         ]);
     }

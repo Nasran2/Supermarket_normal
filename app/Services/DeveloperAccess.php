@@ -37,6 +37,7 @@ class DeveloperAccess
         foreach (['reports' => 'Reports', 'users' => 'Users', 'roles' => 'Roles & permissions', 'settings' => 'Settings', 'documentation' => 'Documentation', 'hr' => 'Human resources'] as $key => $label) {
             $add($key, $label, 'Management', null, $key === 'hr' ? 'hr_module' : null);
         }
+        $add('agents', 'Agent management', 'Management', null, 'AGENT_MANAGEMENT_ENABLED');
         $add('partners', 'Partners', 'Management', null, 'PARTNER');
         $add('partners.profit', 'Partner profit sharing', 'Management', 'partners');
         $add('settings.partners', 'Partner settings', 'Management', 'settings', 'PARTNER');

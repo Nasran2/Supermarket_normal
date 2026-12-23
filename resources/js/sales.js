@@ -1,3 +1,4 @@
+import { billLanguageEnabled, chooseBillLanguage, withBillLanguage } from './bill-language.js';
 import { setupTaxBills } from './pos-tax-bills.js';
 const workspace = document.getElementById('sale-workspace');
 if (workspace) {
@@ -134,7 +135,17 @@ if (workspace) {
 const taxButton = document.getElementById('sale-tax-bill');
 if (taxButton) {
   const bills = setupTaxBills({
-    showReceipt(result) {
+    async showReceipt(result) {
+      if (billLanguageEnabled()) {
+        const language = await chooseBillLanguage();
+        if (language)
+          window.open(
+            withBillLanguage(result.receipt_url, language, { print: 1 }),
+            '_blank',
+            'noopener',
+          );
+        return;
+      }
       window.open(result.receipt_url + '?print=1', '_blank');
     },
   });

@@ -20,6 +20,9 @@
     <php>
         <env name="APP_ENV" value="testing"/>
         <env name="CUS_TAX" value="false" force="true"/>
+        <env name="AGENT_MANAGEMENT_ENABLED" value="false" force="true"/>
+        <env name="QR_BILLING" value="false" force="true"/>
+        <env name="ARABIC_ENGLISH_BILLING_ENABLED" value="false" force="true"/>
         <env name="PARTNER" value="false" force="true"/>
         <env name="PHONE_REP" value="false" force="true"/>
         <env name="hr_module" value="false" force="true"/>

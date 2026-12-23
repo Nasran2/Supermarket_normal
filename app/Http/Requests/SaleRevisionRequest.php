@@ -12,6 +12,8 @@ class SaleRevisionRequest extends CheckoutRequest
     public function rules(): array
     {
         $rules = parent::rules();
+        $rules['agent_id'] = ['missing'];
+        $rules['agent_ids'] = ['missing'];
         $rules['payments'] = ['required', 'array', 'list', 'min:1', 'max:10'];
         $rules['payment_method_id'] = ['prohibited'];
         $rules['allow_due'] = ['prohibited'];

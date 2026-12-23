@@ -6,9 +6,11 @@ use App\Models\Customer;
 use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\TaxInvoice;
+use App\Services\QrBillingService;
 use App\Services\SettingsService;
 use App\Services\TaxInvoiceService;
 use App\Support\Audit;
+use App\Support\BillLanguage;
 use App\Support\Demo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -130,19 +132,23 @@ class TaxInvoiceController extends Controller
         return response()->json(['preview_url' => route('sales.tax.preview', $sale), 'download_url' => route('sales.tax.download', $sale), 'customer' => $sale->fresh()->customer?->only('id', 'name', 'phone', 'tax_number', 'address')]);
     }
 
-    public function preview(Sale $sale)
+    public function preview(Request $request, Sale $sale)
     {
         $this->authorizeSale($sale);
         $invoice = TaxInvoice::where('sale_id', $sale->id)->firstOrFail()->snapshot;
 
-        return view('pdf.tax-invoice', ['invoice' => $invoice, 'browserPreview' => true, 'downloadUrl' => route('sales.tax.download', $sale)]);
+        $billLanguage = BillLanguage::resolve($request);
+
+        return view('pdf.tax-invoice', ['invoice' => $invoice, 'billLanguage' => $billLanguage, 'browserPreview' => true, 'qrBill' => app(QrBillingService::class)->forSale($sale), 'downloadUrl' => route('sales.tax.download', ['sale' => $sale, ...BillLanguage::enabled() ? ['language' => $billLanguage] : []])]);
     }
 
-    public function download(Sale $sale, TaxInvoiceService $service)
+    public function download(Request $request, Sale $sale, TaxInvoiceService $service)
     {
         $this->authorizeSale($sale);
         $invoice = TaxInvoice::where('sale_id', $sale->id)->firstOrFail();
 
-        return response($service->render($invoice->snapshot), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="tax-invoice-'.preg_replace('/[^A-Za-z0-9_-]/', '-', $sale->invoice).'.pdf"', 'Cache-Control' => 'private, no-store']);
+        $billLanguage = BillLanguage::resolve($request);
+
+        return response($service->render($invoice->snapshot, $billLanguage, app(QrBillingService::class)->forSale($sale)), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="tax-invoice-'.preg_replace('/[^A-Za-z0-9_-]/', '-', $sale->invoice).($billLanguage === 'ar' ? '-ar' : '').'.pdf"', 'Cache-Control' => 'private, no-store']);
     }
 }

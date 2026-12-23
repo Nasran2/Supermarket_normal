@@ -18,6 +18,7 @@ use App\Support\Audit;
 use App\Support\Expiry;
 use App\Support\Money;
 use App\Support\SalesVisibility;
+use App\Support\Units;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Facades\DB;
@@ -151,7 +152,7 @@ class SalesReturnService
                     $replacement['product_id'] = $original->product_id;
                     $replacement['unit_id'] = $original->unit_id;
                     $replacement['quantity'] = $r['quantity'];
-                    if (! \App\Support\Units::enabled() && ! $same) {
+                    if (! Units::enabled() && ! $same) {
                         $replacement['unit_id'] = $original->product->unit_id;
                         $replacement['quantity'] = $r['base_quantity'];
                     }
@@ -286,6 +287,7 @@ class SalesReturnService
                 }
             }
             $this->settleDocument($r, $q, $data, $user, $sale->customer_id);
+            app(AgentCommissionService::class)->reconcileReturn($r, $user->id);
             Audit::record('sales_return.complete', $r, [], $r->load('items.allocations', 'settlements', 'allocations', 'supplierReturns')->toArray());
 
             return $r;
@@ -366,6 +368,7 @@ class SalesReturnService
             Expense::where('reference', $r->reference)->where('type', 'RETURN_WRITEOFF')->update(['status' => 'REVERSED']);
             $r->supplierReturns()->update(['status' => 'CANCELLED']);
             $r->update(['status' => 'CANCELLED', 'cancelled_by' => $user->id, 'cancelled_at' => now(), 'cancel_reason' => $reason]);
+            app(AgentCommissionService::class)->reconcileReturn($r, $user->id, true);
             Audit::record('sales_return.cancel', $r, [], ['reason' => $reason]);
         }, 3);
     }

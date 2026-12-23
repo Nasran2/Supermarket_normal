@@ -3,13 +3,14 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Services\DeveloperRouteAccess;
 use App\Services\ReportService;
 
 class Sidebar
 {
     public static function sections(User $user): array
     {
-        $link = fn ($label, $route, $parameters, $permissions, $active = false) => ['label' => $label, 'url' => route($route, $parameters), 'permissions' => (array) $permissions, 'active' => $active, 'developer_allowed' => \App\Services\DeveloperRouteAccess::navigationAllowed($route, $parameters)];
+        $link = fn ($label, $route, $parameters, $permissions, $active = false) => ['label' => $label, 'url' => route($route, $parameters), 'permissions' => (array) $permissions, 'active' => $active, 'developer_allowed' => DeveloperRouteAccess::navigationAllowed($route, $parameters)];
         $group = function ($label, $icon, $children) use ($user) {
             $children = array_values(array_filter($children, fn ($c) => $c['developer_allowed'] && collect($c['permissions'])->every(fn ($p) => $user->hasPermission($p))));
 
@@ -23,7 +24,7 @@ class Sidebar
                 $link('Add '.$singular, 'manage.create', $key, Resources::permission($key, 'create'), $active && request()->routeIs('manage.create')),
             ]);
         };
-        $reportsHidden = class_exists(\App\Support\SecretControl::class) && \App\Support\SecretControl::isHidden('disable_reports');
+        $reportsHidden = class_exists(SecretControl::class) && SecretControl::isHidden('disable_reports');
         $salesLinks = [$link('All sales', 'sales.index', [], 'sales.view', request()->is('sales*')), $link('New sale', 'pos.index', [], ['pos.access', 'sales.create']), $link('Sales Return', 'returns.create', 'sales', 'sales_returns.create', request()->routeIs('returns.create') && request()->route('kind') === 'sales'), $link('Sales Returns Report', 'returns.index', 'sales', 'sales_returns.view', request()->routeIs('returns.index') && request()->route('kind') === 'sales')];
         if (! $reportsHidden) {
             $salesLinks[] = $link('Sales report', 'reports.show', 'sales', 'reports.sales');
@@ -57,11 +58,19 @@ class Sidebar
             $repairLinks[] = $link('Repair settings', 'repairs.settings', [], 'repairs.settings', request()->routeIs('repairs.settings*'));
             $workspace[] = $group('Phone repairs', 'settings-2', $repairLinks);
         }
+        if (Agents::enabled()) {
+            $workspace[] = $group('Agents', 'contact', [
+                $link('All agents', 'agents.index', [], 'agents.view', request()->routeIs('agents.index', 'agents.show', 'agents.edit')),
+                $link('Add agent', 'agents.create', [], ['agents.view', 'agents.create'], request()->routeIs('agents.create')),
+                $link('Payments', 'agents.payments.index', [], 'agents.commission.view', request()->routeIs('agents.payments.*')),
+            ]);
+        }
         if (Partners::enabled()) {
             $workspace[] = $group('Partners', 'users', [
                 $link('All partners', 'partners.index', [], 'partners.view', request()->routeIs('partners.index', 'partners.show', 'partners.edit')),
                 $link('Add partner', 'partners.create', [], ['partners.view', 'partners.create'], request()->routeIs('partners.create')),
                 $link('Capital history', 'partners.capital.index', [], 'partners.capital.view', request()->routeIs('partners.capital.*')),
+                ...($user->hasPermission('partners.capital.view') || $user->hasPermission('partners.profit.view')) ? [$link('Record payments', 'partners.payments.index', [], [], request()->routeIs('partners.payments.*'))] : [],
                 ...Partners::profitSharing() ? [$link('Profit sharing', 'partners.profit.index', [], 'partners.profit.view', request()->routeIs('partners.profit.*'))] : [],
             ]);
         }

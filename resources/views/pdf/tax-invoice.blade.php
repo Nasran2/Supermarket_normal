@@ -1,5 +1,7 @@
+@php($billLanguage=$billLanguage??'en')
+@php($bt=fn($key)=>\App\Support\BillLanguage::label($key,$billLanguage))
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tax Invoice {{ $invoice['invoice'] }}</title>
+<html lang="{{ $billLanguage }}" dir="{{ $billLanguage==='ar'?'rtl':'ltr' }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ $bt('tax_invoice') }} {{ $invoice['invoice'] }}</title>
 <style>
 @page { size: A4; margin: 32px 36px 42px; }
 body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #151515; line-height: 1.5; }
@@ -40,36 +42,39 @@ body { margin:0; }
     .tax-invoice-sheet { width:auto; max-width:none; margin:0; padding:10px 0 0; box-shadow:none; zoom:1 !important; }
 }
 @endif
-</style></head><body>
-@if(($browserPreview ?? false) && !request()->boolean('embed'))<div class="print-controls"><button type="button" onclick="window.print()">Print invoice</button><a href="{{ $downloadUrl }}">Download PDF</a></div>@endif
+</style>
+@if($browserPreview ?? false)@include('partials.bill-language-styles')@if(\App\Support\BillLanguage::enabled())@vite('resources/js/bill-language.js')@endif @elseif($billLanguage==='ar')<style>body{direction:rtl;font-family:dejavusans;text-align:right}.num{direction:ltr;text-align:left}</style>@endif
+</head><body>
+@if(($browserPreview ?? false) && !request()->boolean('embed'))<div class="print-controls"><button type="button" @if(\App\Support\BillLanguage::enabled()) data-bill-print-current @else onclick="window.print()" @endif>{{ $bt('print_invoice') }}</button><a href="{{ $downloadUrl }}">{{ $bt('download_pdf') }}</a></div>@endif
 <main class="tax-invoice-sheet" data-tax-invoice>
-@if(($browserPreview ?? false) && \App\Support\Demo::enabled())<p class="note">DEMO - Sample invoice</p>@endif
+@if(($browserPreview ?? false) && \App\Support\Demo::enabled())<p class="note">{{ $bt('demo') }}</p>@endif
 @php($f = fn($v) => number_format((float)$v, 2, '.', ','))
-<h1><span>Tax Invoice</span></h1>
-<table class="details"><tr><td><span class="label">Date of Invoice</span><br><strong class="value">{{ $invoice['date'] }}</strong></td><td class="gap"></td><td><span class="label">Tax Invoice No.</span><br><strong class="value">{{ $invoice['invoice'] }}</strong></td></tr></table>
+<h1><span>{{ $bt('tax_invoice') }}</span></h1>
+<table class="details"><tr><td><span class="label">{{ $bt('invoice_date') }}</span><br><strong class="value">{{ $invoice['date'] }}</strong></td><td class="gap"></td><td><span class="label">{{ $bt('tax_invoice_no') }}</span><br><strong class="value">{{ $invoice['invoice'] }}</strong></td></tr></table>
 <table class="details"><tr>
 @foreach(['supplier'=>'Supplier', 'purchaser'=>'Purchaser'] as $party=>$title)
 @if($party==='purchaser')<td class="gap"></td>@endif
-<td><div class="party"><div>{{ $title }}'s TIN: <strong>{{ $invoice[$party]['tax_number'] }}</strong></div><div>{{ $title }}'s Name: <strong>{{ $invoice[$party]['name'] }}</strong></div><div class="address">Address: {{ $invoice[$party]['address'] }}</div><div>Telephone No: {{ $invoice[$party]['phone'] }}</div></div></td>
+<td><div class="party"><div>{{ $bt($party.'_tin') }}: <strong>{{ $invoice[$party]['tax_number'] }}</strong></div><div>{{ $bt($party.'_name') }}: <strong>{{ $invoice[$party]['name'] }}</strong></div><div class="address">{{ $bt('address') }}: {{ $invoice[$party]['address'] }}</div><div>{{ $bt('phone') }}: {{ $invoice[$party]['phone'] }}</div></div></td>
 @endforeach
 </tr></table>
-<table class="details"><tr><td>Date of Delivery: <strong>{{ \Carbon\Carbon::parse($invoice['delivery']['delivery_date'])->format('d/m/Y') }}</strong></td><td class="gap"></td><td>Place of Supply: <strong>{{ $invoice['delivery']['place_of_supply'] }}</strong></td></tr></table>
-<div class="extra"><span class="label">Additional Information if any:</span><br>{{ $invoice['delivery']['additional_information'] ?? '-' }}</div>
-<table class="lines"><thead><tr><th style="width:13%">Reference</th><th style="width:36%">Description of Goods or Services</th><th style="width:12%">Quantity</th><th style="width:16%">Unit Price<br>(Excluding VAT)</th><th style="width:23%">Amount<br>Excluding VAT<br>({{ $invoice['currency'] }})</th></tr></thead><tbody>
-@foreach($invoice['lines'] as $line)<tr><td>{{ $line['reference'] }}</td><td>{{ $line['description'] }}</td><td class="num">{{ $line['quantity'] }}<br><span class="label">{{ $line['unit'] }}</span></td><td class="num">{{ number_format((float)$line['price'], 4, '.', ',') }}</td><td class="num">{{ $f($line['amount']) }}</td></tr>@endforeach
+<table class="details"><tr><td>{{ $bt('delivery_date') }}: <strong>{{ \Carbon\Carbon::parse($invoice['delivery']['delivery_date'])->format('d/m/Y') }}</strong></td><td class="gap"></td><td>{{ $bt('place_supply') }}: <strong>{{ $invoice['delivery']['place_of_supply'] }}</strong></td></tr></table>
+<div class="extra"><span class="label">{{ $bt('additional_info') }}</span><br>{{ $invoice['delivery']['additional_information'] ?? '-' }}</div>
+<table class="lines"><thead><tr><th style="width:13%">{{ $bt('reference') }}</th><th style="width:36%">{{ $bt('description') }}</th><th style="width:12%">{{ $bt('quantity') }}</th><th style="width:16%">{{ $bt('unit_price') }}<br>{{ $bt('excluding_vat') }}</th><th style="width:23%">{{ $bt('amount') }}<br>{{ $bt('excluding_vat') }}<br>({{ $invoice['currency'] }})</th></tr></thead><tbody>
+@foreach($invoice['lines'] as $line)<tr><td>{{ $line['reference'] }}</td><td>{{ \App\Support\BillLanguage::itemName($line,$billLanguage) }}</td><td class="num">{{ $line['quantity'] }}<br><span class="label">{{ $line['unit'] }}</span></td><td class="num">{{ number_format((float)$line['price'], 4, '.', ',') }}</td><td class="num">{{ $f($line['amount']) }}</td></tr>@endforeach
 </tbody></table>
 <table class="totals"><colgroup><col style="width:77%"><col style="width:23%"></colgroup><tbody>
-<tr><td>Total Value of Supply:</td><td class="num">{{ $f($invoice['tax']['base']) }}</td></tr>
-<tr><td>VAT Amount (Total Value of Supply @ {{ (float)$invoice['tax']['rate'] }}%)</td><td class="num">{{ $f($invoice['tax']['vat']) }}</td></tr>
-<tr class="grand"><td>Total Amount including VAT:</td><td class="num">{{ $f($invoice['tax']['total']) }}</td></tr>
+<tr><td>{{ $bt('supply_value') }}</td><td class="num">{{ $f($invoice['tax']['base']) }}</td></tr>
+<tr><td>{{ $bt('vat_amount') }} ({{ $bt('supply_value') }} @ {{ (float)$invoice['tax']['rate'] }}%)</td><td class="num">{{ $f($invoice['tax']['vat']) }}</td></tr>
+<tr class="grand"><td>{{ $bt('including_vat') }}</td><td class="num">{{ $f($invoice['tax']['total']) }}</td></tr>
 @if(\App\Support\Money::compare($invoice['fees'],0)>0)
-<tr><td>Payment processing charge (separate from goods supply):</td><td class="num">{{ $f($invoice['fees']) }}</td></tr>
-<tr class="grand"><td>Total Payable:</td><td class="num">{{ $f($invoice['payable']) }}</td></tr>
+<tr><td>{{ $bt('separate_fee') }}</td><td class="num">{{ $f($invoice['fees']) }}</td></tr>
+<tr class="grand"><td>{{ $bt('payable') }}</td><td class="num">{{ $f($invoice['payable']) }}</td></tr>
 @endif
 </tbody></table>
-<table class="ending"><tr><td>Total Amount in words: {{ $invoice['words'] }}</td></tr><tr><td>Mode of Payment: {{ $invoice['payment'] }}</td></tr></table>
+<table class="ending"><tr><td>{{ $bt('amount_words') }}: {{ $billLanguage==='ar'?\App\Support\BillLanguage::words($invoice['payable'],$invoice['currency'],'ar'):$invoice['words'] }}</td></tr><tr><td>{{ $bt('payment_mode') }}: {{ $billLanguage==='ar'?\App\Support\BillLanguage::paymentText($invoice['payment']):$invoice['payment'] }}</td></tr></table>
 @if(filled($invoice['note'] ?? null))<div class="note" style="white-space:pre-line">{{ $invoice['note'] }}</div>@endif
-<div class="note">Item amounts reflect line and bill discounts. All amounts are in {{ $invoice['currency'] }}.</div>
+<div class="note">{{ $bt('discount_note') }} {{ $invoice['currency'] }}.</div>
+@include('partials.bill-qr')
 </main>
 @if($browserPreview ?? false)
 <script>
@@ -81,6 +86,11 @@ window.addEventListener('resize', fitInvoicePreview);
 window.addEventListener('beforeprint', () => { invoiceSheet.style.zoom = '1'; });
 window.addEventListener('afterprint', fitInvoicePreview);
 fitInvoicePreview();
+@if(request('print') && (!\App\Support\BillLanguage::enabled() || request()->filled('language')))
+window.addEventListener('load',async()=>{await document.fonts?.ready;window.print();});
+@endif
 </script>
+@include('partials.bill-language-dialog')
+@if(request('print') && \App\Support\BillLanguage::enabled() && !request()->filled('language'))<span data-bill-request-language hidden></span>@endif
 @endif
 </body></html>

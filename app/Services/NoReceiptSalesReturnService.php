@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Support\Audit;
 use App\Support\Expiry;
 use App\Support\Money;
+use App\Support\Units;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\Carbon;
@@ -67,7 +68,7 @@ class NoReceiptSalesReturnService
             $costSource = 'MANUAL';
         }
 
-        return ['suggested_credit_price' => $priceRule === 'MANUAL' ? null : Money::round((string) $option['price']), 'credit_price_source' => $priceSource, 'cost_basis' => $cost, 'cost_basis_source' => $costSource, 'cost_basis_reference' => $costReference, 'stock_selling_price' => Money::round((string) $basePrice), 'unit_id' => $option['id'], 'unit' => \App\Support\Units::label($option['short_name'])];
+        return ['suggested_credit_price' => $priceRule === 'MANUAL' ? null : Money::round((string) $option['price']), 'credit_price_source' => $priceSource, 'cost_basis' => $cost, 'cost_basis_source' => $costSource, 'cost_basis_reference' => $costReference, 'stock_selling_price' => Money::round((string) $basePrice), 'unit_id' => $option['id'], 'unit' => Units::label($option['short_name'])];
     }
 
     public function matches(Product $product, Customer $customer, User $user): array
@@ -132,7 +133,7 @@ class NoReceiptSalesReturnService
                 }
             }
             $linked = ! empty($input['sale_item_id']);
-            if (! \App\Support\Units::enabled() && ! $linked) {
+            if (! Units::enabled() && ! $linked) {
                 $input['unit_id'] = $product->unit_id;
             }
             $key = $linked ? 'sale:'.$input['sale_item_id'] : 'product:'.$product->id.':'.($input['unit_id'] ?? $product->unit_id);
@@ -434,6 +435,7 @@ class NoReceiptSalesReturnService
                 }
             }
             app(SalesReturnService::class)->settleDocument($r, $q, $data, $user, $r->customer_id);
+            app(AgentCommissionService::class)->reconcileReturn($r, $user->id);
             Audit::record('sales_return.no_receipt_complete', $r, [], $r->load('items.allocations', 'allocations', 'settlements', 'supplierReturns')->toArray());
 
             return $r;
@@ -474,6 +476,7 @@ class NoReceiptSalesReturnService
                 $r->supplierReturns()->update(['status' => 'CANCELLED']);
             }
             $r->update(['status' => 'CANCELLED', 'cancel_reason' => $reason, 'cancelled_by' => $user->id, 'cancelled_at' => now()]);
+            app(AgentCommissionService::class)->reconcileReturn($r, $user->id, true);
             Audit::record('sales_return.no_receipt_cancel', $r, [], ['reason' => $reason]);
         }, 3);
     }

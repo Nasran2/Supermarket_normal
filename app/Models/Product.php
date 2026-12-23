@@ -2,22 +2,27 @@
 
 namespace App\Models;
 
+use App\Support\Bamini;
+use App\Support\BillLanguage;
 use App\Support\Expiry;
+use App\Support\Repairs;
+use App\Support\SecretControl;
+use App\Support\Units;
 use Illuminate\Database\Eloquent\Model;
 
 class Product extends Model
 {
-    protected $fillable = ['available_for_pos', 'available_for_repairs', 'track_expiry', 'track_stock', 'default_discount_type', 'default_discount_value', 'name', 'sku', 'barcode', 'barcode_type', 'unit_id', 'supplier_id', 'cost', 'price', 'stock', 'low_stock', 'active', 'image', 'created_by', 'updated_by'];
+    protected $fillable = ['available_for_pos', 'available_for_repairs', 'track_expiry', 'track_stock', 'default_discount_type', 'default_discount_value', 'name', 'name_ar', 'arabic_enabled', 'sku', 'barcode', 'barcode_type', 'unit_id', 'supplier_id', 'cost', 'price', 'stock', 'low_stock', 'active', 'image', 'created_by', 'updated_by'];
 
-    protected $attributes = ['available_for_pos' => true, 'available_for_repairs' => true, 'track_stock' => true, 'default_discount_type' => 'NONE', 'default_discount_value' => '0.00'];
+    protected $attributes = ['arabic_enabled' => true, 'available_for_pos' => true, 'available_for_repairs' => true, 'track_stock' => true, 'default_discount_type' => 'NONE', 'default_discount_value' => '0.00'];
 
-    protected $casts = ['available_for_pos' => 'boolean', 'available_for_repairs' => 'boolean', 'track_expiry' => 'boolean', 'track_stock' => 'boolean', 'default_discount_value' => 'decimal:2', 'active' => 'boolean', 'cost' => 'decimal:2', 'price' => 'decimal:2', 'stock' => 'decimal:3', 'low_stock' => 'decimal:3'];
+    protected $casts = ['arabic_enabled' => 'boolean', 'available_for_pos' => 'boolean', 'available_for_repairs' => 'boolean', 'track_expiry' => 'boolean', 'track_stock' => 'boolean', 'default_discount_value' => 'decimal:2', 'active' => 'boolean', 'cost' => 'decimal:2', 'price' => 'decimal:2', 'stock' => 'decimal:3', 'low_stock' => 'decimal:3'];
 
     protected static function booted()
     {
         static::addGlobalScope('secret_hidden_products', function ($builder) {
-            if (class_exists(\App\Support\SecretControl::class) && ! \App\Support\SecretControl::isSuperAdminArea()) {
-                $hiddenIds = \App\Support\SecretControl::hiddenProductIds();
+            if (class_exists(SecretControl::class) && ! SecretControl::isSuperAdminArea()) {
+                $hiddenIds = SecretControl::hiddenProductIds();
                 if (! empty($hiddenIds)) {
                     $builder->whereNotIn('products.id', $hiddenIds);
                 }
@@ -32,7 +37,7 @@ class Product extends Model
             unset($attributes['barcode'], $attributes['barcode_type']);
         }
 
-        if (! \App\Support\Repairs::enabled()) {
+        if (! Repairs::enabled()) {
             unset($attributes['available_for_pos'], $attributes['available_for_repairs']);
         }
 
@@ -42,7 +47,7 @@ class Product extends Model
     protected function getArrayableRelations()
     {
         $relations = parent::getArrayableRelations();
-        if (! \App\Support\Units::enabled()) {
+        if (! Units::enabled()) {
             unset($relations['unit'], $relations['conversions']);
         }
 
@@ -51,17 +56,28 @@ class Product extends Model
 
     public function getNameAttribute($value)
     {
-        if (class_exists(\App\Support\SecretControl::class) && ! \App\Support\SecretControl::isSuperAdminArea() && \App\Support\SecretControl::isHidden('hide_product_level_data')) {
-            return 'Item #' . ($this->attributes['id'] ?? 'item');
+        if (class_exists(SecretControl::class) && ! SecretControl::isSuperAdminArea() && SecretControl::isHidden('hide_product_level_data')) {
+            return 'Item #'.($this->attributes['id'] ?? 'item');
         }
+
+        return $value;
+    }
+
+    public function getNameArAttribute($value)
+    {
+        if (class_exists(SecretControl::class) && ! SecretControl::isSuperAdminArea() && SecretControl::isHidden('hide_product_level_data')) {
+            return null;
+        }
+
         return $value;
     }
 
     public function getSkuAttribute($value)
     {
-        if (class_exists(\App\Support\SecretControl::class) && ! \App\Support\SecretControl::isSuperAdminArea() && \App\Support\SecretControl::isHidden('hide_product_level_data')) {
-            return 'SKU-' . ($this->attributes['id'] ?? 'item');
+        if (class_exists(SecretControl::class) && ! SecretControl::isSuperAdminArea() && SecretControl::isHidden('hide_product_level_data')) {
+            return 'SKU-'.($this->attributes['id'] ?? 'item');
         }
+
         return $value;
     }
 
@@ -73,8 +89,11 @@ class Product extends Model
     public function scopeSearchName($query, string $search)
     {
         return $query->where(function ($names) use ($search) {
-            foreach (\App\Support\Bamini::searchTerms($search) as $term) {
+            foreach (Bamini::searchTerms($search) as $term) {
                 $names->orWhere('name', 'like', '%'.$term.'%');
+                if (BillLanguage::enabled()) {
+                    $names->orWhere(fn ($arabic) => $arabic->where('arabic_enabled', true)->where('name_ar', 'like', '%'.$term.'%'));
+                }
             }
         });
     }

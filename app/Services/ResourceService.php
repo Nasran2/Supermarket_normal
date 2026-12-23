@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Hr\Staff;
 use App\Models\PaymentChargeRule;
 use App\Models\PaymentMethod;
 use App\Models\Permission;
@@ -17,12 +18,15 @@ use App\Models\Unit;
 use App\Models\UnitPresetConversion;
 use App\Models\User;
 use App\Support\Audit;
+use App\Support\BillLanguage;
 use App\Support\Expiry;
 use App\Support\Hr;
 use App\Support\Money;
 use App\Support\Permissions;
+use App\Support\Repairs;
 use App\Support\Resources;
 use App\Support\SalesVisibility;
+use App\Support\Units;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -91,12 +95,21 @@ class ResourceService
                 if ($id) {
                     $this->guardEditable($resource, $record);
                 }
-                if ($resource === 'products' && ! \App\Support\Units::enabled()) {
+                if ($resource === 'products' && ! Units::enabled()) {
                     $data['unit_id'] = $id ? $record->unit_id : app(DefaultUnitService::class)->resolve()->id;
                     unset($data['conversions'], $data['conversions_present']);
                 }
                 $before = $record->getAttributes();
                 $values = $data;
+                if ($resource === 'products') {
+                    if (BillLanguage::enabled()) {
+                        if (array_key_exists('name_ar', $values)) {
+                            $values['name_ar'] = trim($values['name_ar'] ?? '') ?: null;
+                        }
+                    } else {
+                        unset($values['name_ar'], $values['arabic_enabled']);
+                    }
+                }
                 if ($resource === 'roles') {
                     $values['sales_visibility'] = $data['sales_visibility'] ?? ($id ? $record->sales_visibility : 'OWN');
                     $this->guardSalesVisibility($record, $values['sales_visibility']);
@@ -188,7 +201,7 @@ class ResourceService
                     } else {
                         unset($values['track_expiry']);
                     }
-                    if (\App\Support\Repairs::enabled()) {
+                    if (Repairs::enabled()) {
                         foreach (['available_for_pos', 'available_for_repairs'] as $availability) {
                             if (array_key_exists($availability, $data)) {
                                 $values[$availability] = (bool) $data[$availability];
@@ -229,7 +242,7 @@ class ResourceService
                         $record->unsetRelation('conversions');
                     }
                     if (! $unit->active) {
-                        throw ValidationException::withMessages([\App\Support\Units::enabled() ? 'unit_id' : 'product' => \App\Support\Units::enabled() ? 'Choose an active primary unit.' : 'This product is unavailable. Contact an administrator.']);
+                        throw ValidationException::withMessages([Units::enabled() ? 'unit_id' : 'product' => Units::enabled() ? 'Choose an active primary unit.' : 'This product is unavailable. Contact an administrator.']);
                     }
                     if (! $unit->allow_decimal && Money::compare($data['low_stock'], (string) intval($data['low_stock'])) !== 0) {
                         throw ValidationException::withMessages(['low_stock' => 'Enter a whole quantity.']);
@@ -256,7 +269,7 @@ class ResourceService
                     }
                     $this->guardPermissions($target->permissions->pluck('id')->all());
                     $this->guardSalesVisibility($target);
-                    if ($id && $data['active'] && \App\Models\Hr\Staff::where('user_id', $id)->whereIn('status', ['INACTIVE', 'EXITED'])->exists()) {
+                    if ($id && $data['active'] && Staff::where('user_id', $id)->whereIn('status', ['INACTIVE', 'EXITED'])->exists()) {
                         throw ValidationException::withMessages(['active' => 'This account is linked to an inactive staff member.']);
                     }
                     if ($id === auth()->id() && (! $data['active'] || $data['role_id'] != auth()->user()->role_id)) {
@@ -327,8 +340,8 @@ class ResourceService
                         $permissionIds = array_unique(array_merge($permissionIds, $record->permissions->whereIn('id', $hidden)->pluck('id')->all()));
                     }
                 }
-                if ($resource === 'roles' && ! \App\Support\Units::enabled()) {
-                    $hidden = Permission::all()->filter(fn ($p) => \App\Support\Units::permission($p->name))->pluck('id')->all();
+                if ($resource === 'roles' && ! Units::enabled()) {
+                    $hidden = Permission::all()->filter(fn ($p) => Units::permission($p->name))->pluck('id')->all();
                     if (array_intersect($data['permissions'] ?? [], $hidden)) {
                         throw ValidationException::withMessages(['permissions' => 'These feature permissions are disabled. Enable the module before changing them.']);
                     }

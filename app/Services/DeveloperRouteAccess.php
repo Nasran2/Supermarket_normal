@@ -71,6 +71,9 @@ class DeveloperRouteAccess
         if (str_starts_with($name, 'adjustments.') || str_starts_with($name, 'stock.')) {
             return ['stock-adjustments'];
         }
+        if ($name === 'bills.public') {
+            return ['sales'];
+        }
         if ($name === 'receipts.public') {
             return ['sales', 'sms'];
         }

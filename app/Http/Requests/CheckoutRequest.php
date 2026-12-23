@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\Agents;
 use App\Support\Cheques;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -38,6 +39,9 @@ class CheckoutRequest extends FormRequest
             'payments.*.payment_method_id' => ['required', 'integer', $activeMethod],
             'payments.*.amount' => ['required', 'numeric', 'min:0', 'max:999999999999', 'decimal:0,2'],
             'payments.*.reference' => ['nullable', 'string', 'max:255'],
+            'agent_id' => Agents::enabled() && $this->user()?->hasPermission('agents.assign') ? ['sometimes', 'nullable', 'integer', 'prohibits:agent_ids', Rule::exists('agents', 'id')->where('active', true)] : ['prohibited'],
+            'agent_ids' => Agents::enabled() && $this->user()?->hasPermission('agents.assign') ? ['sometimes', 'array', 'list', 'max:50', 'prohibits:agent_id'] : ['prohibited'],
+            'agent_ids.*' => ['required', 'integer', 'distinct', Rule::exists('agents', 'id')->where('active', true)],
             'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')->where('active', true)],
             'reference' => ['nullable', 'string', 'max:255'], 'notes' => ['nullable', 'string', 'max:1000'],
         ];

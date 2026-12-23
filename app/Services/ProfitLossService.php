@@ -3,21 +3,24 @@
 namespace App\Services;
 
 use App\Models\Expense;
+use App\Models\RepairJob;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnItem;
+use App\Services\Repair\RepairReporting;
 use App\Support\Money;
+use App\Support\Repairs;
 use App\Support\SalesVisibility;
 use Illuminate\Database\Query\Builder;
 
 class ProfitLossService
 {
-    public function calculate(string $from, string $to, Builder|array|null $selectedSales = null): array
+    public function calculate(string $from, string $to, Builder|array|null $selectedSales = null, bool $businessWide = false): array
     {
         $period = [$from.' 00:00:00', $to.' 23:59:59'];
-        $sales = Sale::visibleTo()->whereIn('status', ['ACTIVE', 'RETURN_CANCELLED'])->whereBetween('sold_at', $period);
-        $returns = SaleReturn::visibleTo()->whereBetween('returned_at', $period);
-        $cancellations = SaleReturn::visibleTo()->where('status', 'CANCELLED')->whereBetween('cancelled_at', $period);
+        $sales = Sale::query()->when($businessWide, fn ($q) => $q->withoutGlobalScopes(), fn ($q) => $q->visibleTo())->whereIn('status', ['ACTIVE', 'RETURN_CANCELLED'])->whereBetween('sold_at', $period);
+        $returns = SaleReturn::query()->when($businessWide, fn ($q) => $q->withoutGlobalScopes(), fn ($q) => $q->visibleTo())->whereBetween('returned_at', $period);
+        $cancellations = SaleReturn::query()->when($businessWide, fn ($q) => $q->withoutGlobalScopes(), fn ($q) => $q->visibleTo())->where('status', 'CANCELLED')->whereBetween('cancelled_at', $period);
         $linkedAmount = $linkedCost = '0';
         if ($selectedSales !== null) {
             $sales->whereIn('sales.id', $selectedSales);
@@ -31,7 +34,7 @@ class ProfitLossService
         }
         $grossSales = Money::round((string) (clone $sales)->sum('sale_amount'));
         $salesReturns = Money::add($linkedAmount, Money::sub((string) (clone $returns)->sum('verified_amount'), (string) (clone $cancellations)->sum('verified_amount')));
-        $exchangeReversals = Sale::visibleTo()->where('status', 'RETURN_CANCELLED')->whereBetween('voided_at', $period);
+        $exchangeReversals = Sale::query()->when($businessWide, fn ($q) => $q->withoutGlobalScopes(), fn ($q) => $q->visibleTo())->where('status', 'RETURN_CANCELLED')->whereBetween('voided_at', $period);
         if ($selectedSales !== null) {
             $exchangeReversals->whereIn('sales.id', $selectedSales);
         }
@@ -40,8 +43,8 @@ class ProfitLossService
         $cogs = Money::sub(Money::sub((string) $sales->sum('cost_total'), (string) $returns->sum('historical_cost_total')), (string) $exchangeReversals->sum('cost_total'));
         $cogs = Money::add($cogs, (string) $cancellations->sum('historical_cost_total'));
         $cogs = Money::sub($cogs, $linkedCost);
-        $repairs = \App\Support\Repairs::enabled() && $selectedSales === null
-            ? app(\App\Services\Repair\RepairReporting::class)->financial(compact('from', 'to')) : null;
+        $repairs = Repairs::enabled() && $selectedSales === null
+            ? app(RepairReporting::class)->financial(compact('from', 'to'), $businessWide ? RepairJob::withoutGlobalScopes() : null) : null;
         if ($repairs) {
             $grossSales = Money::add($grossSales, $repairs['billed']);
             $salesReturns = Money::add($salesReturns, $repairs['credits']);
@@ -49,9 +52,9 @@ class ProfitLossService
             $cogs = Money::add($cogs, $repairs['cogs']);
         }
         $gross = Money::sub($revenue, $cogs);
-        $expenses = SalesVisibility::apply(Expense::visibleSales(), 'expenses.user_id')->whereBetween('expense_date', [$from, $to]);
+        $expenses = ($businessWide ? Expense::query() : SalesVisibility::apply(Expense::visibleSales(), 'expenses.user_id'))->whereBetween('expense_date', [$from, $to]);
         $expenses->where(fn ($q) => $q->where('status', 'ACTIVE')->orWhere(fn ($q) => $q->where('status', 'REVERSED')->where(fn ($q) => $q->where('type', 'RETURN_WRITEOFF')->orWhere(fn ($q) => $q->where('type', 'AUTOMATIC')->whereHas('sale', fn ($q) => $q->where('status', 'RETURN_CANCELLED'))))));
-        $reversed = SalesVisibility::apply(Expense::visibleSales(), 'expenses.user_id')->where('status', 'REVERSED')->whereBetween('updated_at', $period)->where(fn ($q) => $q->where('type', 'RETURN_WRITEOFF')->orWhere(fn ($q) => $q->where('type', 'AUTOMATIC')->whereHas('sale', fn ($q) => $q->where('status', 'RETURN_CANCELLED'))));
+        $reversed = ($businessWide ? Expense::query() : SalesVisibility::apply(Expense::visibleSales(), 'expenses.user_id'))->where('status', 'REVERSED')->whereBetween('updated_at', $period)->where(fn ($q) => $q->where('type', 'RETURN_WRITEOFF')->orWhere(fn ($q) => $q->where('type', 'AUTOMATIC')->whereHas('sale', fn ($q) => $q->where('status', 'RETURN_CANCELLED'))));
         if ($selectedSales !== null) {
             foreach ([$expenses, $reversed] as $query) {
                 $query->where(fn ($q) => $q->whereIn('sale_id', $selectedSales)

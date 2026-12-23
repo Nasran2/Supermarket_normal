@@ -1,5 +1,6 @@
 import { interceptWithInlineConfirm } from './inline-dialog.js';
 import './repairs.js';
+import './partners.js';
 import './sms-templates.js';
 import './sms.js';
 import './branding.js';
@@ -90,6 +91,10 @@ import {
   ListChecks,
   Paperclip,
   Phone,
+  Mail,
+  MapPin,
+  Hash,
+  ClipboardCheck,
   Upload,
   Minus,
   Key,
@@ -120,6 +125,10 @@ const icons = {
   ListChecks,
   Paperclip,
   Phone,
+  Mail,
+  MapPin,
+  Hash,
+  ClipboardCheck,
   Upload,
   Minus,
   Key,
@@ -319,3 +328,6 @@ import './returns.js';
 
 import './no-receipt-returns.js';
 import './documentation.js';
+
+import './bill-language.js';
+import './agents.js';
