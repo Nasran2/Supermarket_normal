@@ -3,6 +3,7 @@
 use Illuminate\Support\Env;
 
 return ['customer_tax' => filter_var(env('CUS_TAX', false), FILTER_VALIDATE_BOOLEAN), 'expiry' => (bool) env('EXPIRE', false), 'barcode' => (bool) env('BARCODE', false),
+    'scale' => Env::getRepository()->get('SCALE') === 'true',
     'partners' => Env::getRepository()->get('PARTNER') === 'true',
     'agents' => Env::getRepository()->get('AGENT_MANAGEMENT_ENABLED') === 'true',
     'qr_billing' => Env::getRepository()->get('QR_BILLING') === 'true',

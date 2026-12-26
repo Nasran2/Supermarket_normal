@@ -47,6 +47,9 @@ class Product extends Model
     protected function getArrayableRelations()
     {
         $relations = parent::getArrayableRelations();
+        if (! \App\Support\Scale::enabled()) {
+            unset($relations['scaleMapping'], $relations['scale_mapping']);
+        }
         if (! Units::enabled()) {
             unset($relations['unit'], $relations['conversions']);
         }
@@ -111,6 +114,11 @@ class Product extends Model
     public function scopeLowStock($query)
     {
         return $query->whereRaw('('.self::sellableStockSql().') <= products.low_stock');
+    }
+
+    public function scaleMapping()
+    {
+        return $this->hasOne(ScaleProduct::class);
     }
 
     public function supplier()

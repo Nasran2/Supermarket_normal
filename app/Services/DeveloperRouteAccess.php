@@ -18,6 +18,8 @@ class DeveloperRouteAccess
         if (str_starts_with($name, 'reports.')) {
             return isset($parameters['report']) ? ['reports', 'reports.'.$parameters['report']] : ['reports'];
         }
+        if (str_starts_with($name, 'scale.settings') || str_starts_with($name, 'scale.products.store') || str_starts_with($name, 'scale.products.destroy')) return ['settings', 'settings.scale'];
+        if (str_starts_with($name, 'scale.')) return ['pos', 'scale'];
         if (str_starts_with($name, 'settings.')) {
             $page = $parameters['group'] ?? explode('.', $name)[1];
             $modules = ['settings'];

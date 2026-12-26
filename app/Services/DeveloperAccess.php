@@ -37,6 +37,8 @@ class DeveloperAccess
         foreach (['reports' => 'Reports', 'users' => 'Users', 'roles' => 'Roles & permissions', 'settings' => 'Settings', 'documentation' => 'Documentation', 'hr' => 'Human resources'] as $key => $label) {
             $add($key, $label, 'Management', null, $key === 'hr' ? 'hr_module' : null);
         }
+        $add('scale', 'Weighing scale', 'Workspace', 'pos', 'SCALE');
+        $add('settings.scale', 'Scale settings', 'Management', 'settings', 'SCALE');
         $add('agents', 'Agent management', 'Management', null, 'AGENT_MANAGEMENT_ENABLED');
         $add('partners', 'Partners', 'Management', null, 'PARTNER');
         $add('partners.profit', 'Partner profit sharing', 'Management', 'partners');
@@ -74,6 +76,7 @@ class DeveloperAccess
             'sales.return' => 'sales_returns',
             'dashboard.register' => 'dashboard',
             'sms.settings' => 'settings.sms',
+            'scale.manage_settings' => 'settings.scale',
             'partners.manage_settings' => 'settings.partners',
             'barcode.manage_settings' => 'settings.barcode',
             'cheques.manage_settings' => 'settings.cheques',
@@ -101,9 +104,11 @@ class DeveloperAccess
     {
         $catalog = [];
         foreach (self::modules() as $key => $module) {
+            if (! \App\Support\Scale::enabled() && in_array($key, ['scale', 'settings.scale'])) continue;
             $catalog['module:'.$key] = ['label' => $module['label'], 'module' => $key, 'type' => 'module'];
         }
         foreach (Permissions::all() as $key => $permission) {
+            if (! \App\Support\Scale::enabled() && str_starts_with($key, 'scale.')) continue;
             $catalog['permission:'.$key] = ['label' => $permission['label'], 'description' => $permission['description'], 'module' => self::permissionModule($key), 'type' => 'permission'];
         }
         foreach (['run' => 'Run database migrations', 'cache' => 'Clear application caches', 'storage-link' => 'Create storage link'] as $action => $label) {
@@ -140,7 +145,7 @@ class DeveloperAccess
     {
         return [
             'reports.register' => 'register', 'reports.cash' => 'register',
-            'settings.partners' => 'partners', 'settings.sms' => 'sms', 'settings.barcode' => 'barcode',
+            'settings.scale' => 'scale', 'settings.partners' => 'partners', 'settings.sms' => 'sms', 'settings.barcode' => 'barcode',
             'settings.cheques' => 'cheques', 'settings.expiry' => 'expiry', 'settings.repairs' => 'repairs',
             'repairs.reports' => 'reports', 'cheques.reports' => 'reports', 'hr.reports' => 'reports',
         ];
@@ -173,6 +178,9 @@ class DeveloperAccess
     public function save(array $enabled): void
     {
         $disabled = array_values(array_diff(array_keys(self::catalog()), $enabled));
+        if (! \App\Support\Scale::enabled()) {
+            $disabled = array_merge($disabled, array_filter(array_keys($this->disabled()), fn ($key) => str_starts_with($key, 'permission:scale.') || in_array($key, ['module:scale', 'module:settings.scale'])));
+        }
         Setting::updateOrCreate(['key' => 'developer_access'], ['group' => 'developer', 'value' => json_encode($disabled, JSON_THROW_ON_ERROR)]);
         $this->reset();
     }

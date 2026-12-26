@@ -1963,3 +1963,28 @@ $('sale-agent')?.addEventListener('change', () => {
   quote = null;
   saveDraft();
 });
+
+// Load scale controls only when the server rendered an authorized scale popup.
+if ($('scale-dialog')) {
+  import('./pos-scale.js').then(({ setupScale }) => { setupScale({
+    money,
+    snapshot: () => payload(),
+    available: () => !orderLoading && !pending && !checkoutAttempted && syncQuantities(),
+    add: (product, group, result) => {
+      if (orderLoading || pending || checkoutAttempted || !syncQuantities()) return false;
+      const unit = group.units.find((u) => u.id === product.unit_id);
+      if (!unit) return false;
+      cart.push({
+        ...product, line_key: newId(), expires_at: group.expires_at ?? null,
+        expired_confirmed: group.expired === true, expiry_label: group.expiry_label,
+        expiry_status: group.expiry_status, days_remaining: group.days_remaining,
+        stock_price: group.stock_price, stock_layer_id: group.stock_layer_id ?? null,
+        stock_reference: group.reference ?? '', max_quantity: Number(group.quantity),
+        units: group.units, price: result.line.price, quantity: result.quantity,
+        unit_price: null, use_default_discount: result.item.use_default_discount,
+        discount_type: result.line.discount_type, discount_value: result.line.discount_value,
+      });
+      quote = null; message.textContent = ''; render(); return true;
+    },
+  }); }).catch(() => { message.textContent = 'Scale controls could not load. Reload this page and try again.'; });
+}

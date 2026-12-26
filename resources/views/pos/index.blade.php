@@ -21,6 +21,7 @@
 <div class="pos-grid">
 <section class="pos-catalog">
     <div class="catalog-tools"><label class="search-field"><x-icon name="search"/><input id="product-search" type="search" maxlength="255" placeholder="{{ (config('features.barcode') && ($settings['barcode_enabled']??true))?'Scan a barcode or search products…':'Search products…' }}" autocomplete="off" aria-label="Find products" @if(!config('features.barcode') || ($settings['barcode_scanner_focus']??true))autofocus @endif><kbd>F1</kbd></label>
+        @if(!isset($editingSale) && \App\Support\Scale::enabled())@can('scale.use')<button id="open-scale" class="btn secondary" type="button" aria-haspopup="dialog"><x-icon name="scale"/>Weigh <kbd>{{ \App\Support\Scale::settings()['scale_shortcut'] }}</kbd></button>@endcan @endif
         @if($cameraBarcode)<button id="open-camera-scanner" class="btn secondary pos-camera-button" type="button" aria-haspopup="dialog" aria-label="Scan with Camera"><x-icon name="camera"/><span class="pos-camera-label">Scan with Camera</span></button>@endif
     </div>
     <div class="category-chips" aria-label="Product categories"><input type="hidden" id="product-category" value=""><button class="category-chip selected" type="button" data-category="" aria-pressed="true">All products</button>@foreach($categories as $c)<button class="category-chip" type="button" data-category="{{ $c->id }}" aria-pressed="false">{{ $c->name }}</button>@endforeach</div>
@@ -47,6 +48,7 @@
 
 </div>
 @if($cameraBarcode)@include('pos.partials.camera-scanner')@endif
+@if(!isset($editingSale) && \App\Support\Scale::enabled())@can('scale.use')@include('pos.partials.scale')@endcan @endif
 @include('pos.partials.price-choice')
 @include('pos.partials.line-editor')
 @include('pos.partials.bill-discount')

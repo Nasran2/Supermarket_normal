@@ -221,6 +221,17 @@ Route::middleware(['auth', 'auth.session', SaleVisibility::class])->group(functi
     Route::get('/settings/sms', [SmsSettingsController::class, 'edit'])->middleware(['sms-feature', 'permission:sms.settings'])->name('settings.sms');
     Route::post('/settings/sms/test', [SmsSettingsController::class, 'test'])->middleware(['sms-feature', 'permission:sms.settings', 'throttle:5,1'])->name('settings.sms.test');
     Route::put('/settings/sms', [SmsSettingsController::class, 'update'])->middleware(['sms-feature', 'permission:sms.settings'])->name('settings.sms.update');
+    Route::middleware(\App\Http\Middleware\ScaleEnabled::class)->group(function () {
+        Route::get('/settings/scale', [\App\Http\Controllers\ScaleController::class, 'settings'])->middleware('permission:scale.manage_settings')->name('scale.settings');
+        Route::put('/settings/scale', [\App\Http\Controllers\ScaleController::class, 'update'])->middleware('permission:scale.manage_settings')->name('scale.settings.update');
+        Route::post('/settings/scale/products', [\App\Http\Controllers\ScaleController::class, 'map'])->middleware('permission:scale.manage_settings')->name('scale.products.store');
+        Route::delete('/settings/scale/products/{mapping}', [\App\Http\Controllers\ScaleController::class, 'unmap'])->middleware('permission:scale.manage_settings')->name('scale.products.destroy');
+        Route::get('/scale/guide', [\App\Http\Controllers\ScaleController::class, 'guide'])->middleware('permission:scale.use|scale.manage_settings')->name('scale.guide');
+        Route::middleware(['permission:pos.access', 'permission:scale.use'])->prefix('pos/scale')->name('scale.')->group(function () {
+            Route::get('/products', [\App\Http\Controllers\ScaleController::class, 'products'])->name('products');
+            Route::post('/quote', [\App\Http\Controllers\ScaleController::class, 'quote'])->name('quote');
+        });
+    });
     Route::get('/settings', [SettingsController::class, 'index'])->middleware('permission:settings.view')->name('settings.index');
     Route::get('/settings/{group}', [SettingsController::class, 'edit'])->name('settings.edit');
     Route::put('/settings/{group}', [SettingsController::class, 'update'])->name('settings.update');

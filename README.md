@@ -246,3 +246,9 @@ Message history reports PENDING, SENDING, SENT (accepted by Textit, not confirma
 ### Partners management
 
 Optional partner accounts, capital investments/withdrawals and custom-percentage profit sharing are controlled by `PARTNER=true`. Profit sharing has a separate persistent switch under Settings → Partners. See [Partners management setup and accounting rules](docs/partners-management.md).
+
+### Optional live weighing scale
+
+Set `SCALE=true`, run the supplied scale migrations, and clear the configuration cache. Settings → Weighing scale configures the serial connection and enables kg/g products for the POS. Give cashiers `scale.use`; settings require `scale.manage_settings`. F8 opens live weighing with product selection, automatic net-weight pricing, kg/g display, normal discounts and stock checks. When SCALE is false or absent, controls, settings, role permissions, guide access and scale endpoints are unavailable. The serial reader loads only for authorized POS users.
+
+The client connects the scale's RS232 output to their own cashier computer, using a suitable USB-to-RS232 adapter when needed. Desktop Chrome/Edge requires HTTPS or localhost. The exact CITYPOS protocol, pinout and serial settings must be checked at the client's site; development used simulated continuous net-weight messages. See [technical setup and validation](docs/SCALE.md) and the [client connection and testing guide](output/pdf/scale-client-guide.pdf).

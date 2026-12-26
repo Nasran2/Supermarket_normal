@@ -48,6 +48,11 @@ class PosController extends Controller
         $page = isset($data['page']) ? (int) $data['page'] : null;
         $q = trim($data['q'] ?? '');
         $products = Product::with(['unit', 'categories', 'conversions.unit', 'stockLayers' => fn ($q) => $q->available()])->forPos()->where('active', true)->whereHas('unit', fn ($u) => $u->where('active', true));
+        if ($request->boolean('scale_only')) {
+            abort_unless(\App\Support\Scale::enabled(), 404);
+            abort_unless(auth()->user()->hasPermission('scale.use'), 403);
+            $products->whereHas('scaleMapping')->with('scaleMapping');
+        }
         if (array_key_exists('ids', $data)) {
             return $this->productPayload($products->whereIn('id', $data['ids'] ?? [])->get());
         }
@@ -157,7 +162,8 @@ class PosController extends Controller
                 unset($uOpt);
             }
 
-            return ['track_expiry' => Expiry::tracks($p), 'show_expiry' => Expiry::enabled() && Expiry::setting('expiry_show_pos'), 'track_stock' => $p->track_stock, 'default_discount_type' => $p->default_discount_type, 'default_discount_value' => $p->default_discount_value, 'price_options' => $groups, 'units' => $posUnits, 'unit_id' => $p->unit_id, 'id' => $p->id, 'name' => class_exists(\App\Support\SecretControl::class) ? \App\Support\SecretControl::productName($p) : $p->name, 'sku' => $p->sku, 'barcode' => config('features.barcode') ? $p->barcode : null, 'price' => $price, 'stock' => $stock, 'unit' => Units::label($p->unit), 'decimal' => $p->unit->allow_decimal, 'category' => $p->categories->pluck('name')->join(', '), 'image' => $p->image ? asset('storage/'.$p->image) : null];
+            $scale = \App\Support\Scale::enabled() && auth()->user()->hasPermission('scale.use') && $p->relationLoaded('scaleMapping') && $p->scaleMapping ? ['scale' => ['mass_unit' => $p->scaleMapping->mass_unit]] : [];
+            return $scale + ['track_expiry' => Expiry::tracks($p), 'show_expiry' => Expiry::enabled() && Expiry::setting('expiry_show_pos'), 'track_stock' => $p->track_stock, 'default_discount_type' => $p->default_discount_type, 'default_discount_value' => $p->default_discount_value, 'price_options' => $groups, 'units' => $posUnits, 'unit_id' => $p->unit_id, 'id' => $p->id, 'name' => class_exists(\App\Support\SecretControl::class) ? \App\Support\SecretControl::productName($p) : $p->name, 'sku' => $p->sku, 'barcode' => config('features.barcode') ? $p->barcode : null, 'price' => $price, 'stock' => $stock, 'unit' => Units::label($p->unit), 'decimal' => $p->unit->allow_decimal, 'category' => $p->categories->pluck('name')->join(', '), 'image' => $p->image ? asset('storage/'.$p->image) : null];
         };
 
         return $products instanceof LengthAwarePaginator ? $products->through($transform) : $products->map($transform);

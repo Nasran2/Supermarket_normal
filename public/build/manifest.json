@@ -54,7 +54,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-DIYh7vRc.js",
+    "file": "assets/app-Cpb4Ftmn.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -114,8 +114,20 @@
     "src": "resources/js/pos-camera-zxing.js",
     "isDynamicEntry": true
   },
+  "resources/js/pos-scale.js": {
+    "file": "assets/pos-scale-vSS43A62.js",
+    "name": "pos-scale",
+    "src": "resources/js/pos-scale.js",
+    "isDynamicEntry": true,
+    "imports": [
+      "_pos-price-options-BXcz7Ggt.js"
+    ],
+    "css": [
+      "assets/pos-scale-BYbU5wcp.css"
+    ]
+  },
   "resources/js/pos.js": {
-    "file": "assets/pos-ByeAVfoC.js",
+    "file": "assets/pos-CaKHApYT.js",
     "name": "pos",
     "src": "resources/js/pos.js",
     "isEntry": true,
@@ -126,7 +138,8 @@
       "_pos-price-options-BXcz7Ggt.js"
     ],
     "dynamicImports": [
-      "resources/js/pos-camera-zxing.js"
+      "resources/js/pos-camera-zxing.js",
+      "resources/js/pos-scale.js"
     ]
   },
   "resources/js/product-arabic-name.js": {

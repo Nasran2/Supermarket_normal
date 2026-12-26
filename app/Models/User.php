@@ -69,6 +69,9 @@ class User extends Authenticatable
         if (str_starts_with($permission, 'hr.') && ! Hr::enabled()) {
             return false;
         }
+        if (str_starts_with($permission, 'scale.') && ! \App\Support\Scale::enabled()) {
+            return false;
+        }
         if (str_starts_with($permission, 'agents.') && ! \App\Support\Agents::enabled()) {
             return false;
         }

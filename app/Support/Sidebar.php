@@ -147,6 +147,9 @@ class Sidebar
         if (Partners::enabled()) {
             $settings[] = $link('Partners', 'settings.edit', 'partners', 'partners.manage_settings', request()->route('group') === 'partners');
         }
+        if (Scale::enabled()) {
+            $settings[] = $link('Weighing scale', 'scale.settings', [], 'scale.manage_settings', request()->routeIs('scale.settings*'));
+        }
         if (Expiry::enabled()) {
             $settings[] = $link('Expiry dates', 'settings.edit', 'expiry', 'expiry.manage_settings', request()->route('group') === 'expiry');
         }

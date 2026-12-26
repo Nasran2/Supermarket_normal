@@ -54,6 +54,7 @@ class DeveloperController extends Controller
     public function index(DeveloperAccess $access)
     {
         $modules = DeveloperAccess::modules();
+        if (! \App\Support\Scale::enabled()) unset($modules['scale'], $modules['settings.scale']);
         $catalog = DeveloperAccess::catalog();
 
         return view('developer.controls', compact('access', 'modules', 'catalog'));
