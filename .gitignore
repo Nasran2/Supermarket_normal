@@ -24,3 +24,5 @@ Homestead.yaml
 Thumbs.db
 /.local-credentials.md
 /tests/.browser-artifacts/
+/output/releases/
+/output/playwright/

@@ -16,6 +16,12 @@ Start in **Settings** to enter your business details, upload a logo and review p
 
 ### Install from your browser
 
+For a fresh cPanel installation without Git, Composer, Node.js or a server terminal,
+use the prepared `output/releases/twin-pos-cpanel-new-install.zip` and follow the
+[step-by-step cPanel setup guide](docs/deployment/CPANEL-NEW-INSTALL.md). The ZIP
+includes production dependencies and built assets; enter database details in the
+browser installer instead of editing a configuration file manually.
+
 For a new deployment, upload the application with `.env.example` and point the web server at `public/`. Create an empty MySQL or MariaDB database in your hosting panel, then open `https://your-domain.com/twininstall`. Choose a shop type and modules, enter the database credentials, and create the administrator account. Each shop type sets its recommended modules and starter categories. Choose Customize modules to make your own selection. Optional demo stock matches the shop type and includes expiry batches for pharmacies and supermarkets when expiry is enabled, or a sample job and parts for mobile shops when Repair Center is enabled.
 
 The web-server user needs write access to the project directory to create `.env`, plus the normal access to `storage/` and `bootstrap/cache/`. Keep access to the new site private until the first installation is complete. If this deployment previously cached its routes, run `php artisan route:clear` once after uploading the installer.

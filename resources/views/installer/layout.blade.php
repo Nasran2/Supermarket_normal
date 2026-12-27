@@ -26,7 +26,7 @@
         .summary ul, .notice ul { padding-left: 1.2rem; margin: .5rem 0 0; }
         .summary li + li { margin-top: .35rem; }
         a { color: #006c57; }
-        label { display: grid; gap: .28rem; font-size: .92rem; font-weight: 650; min-width: 0; }
+        label { display: grid; align-content: start; gap: .28rem; font-size: .92rem; font-weight: 650; min-width: 0; }
         small { display: block; color: #48646a; font-size: .82rem; font-weight: 400; }
         input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 2.75rem; background: #fff; border: 1px solid #a9bfbb; border-radius: .5rem; font: inherit; color: inherit; padding: .5rem .7rem; }
         input[type=checkbox] { accent-color: #08735c; width: 1.1rem; height: 1.1rem; margin: .15rem 0 0; }

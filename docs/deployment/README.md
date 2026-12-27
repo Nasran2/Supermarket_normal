@@ -1,5 +1,7 @@
 # Separate local and cPanel configuration
 
+For a completely new shop without Git or a terminal, follow [Fresh cPanel installation](CPANEL-NEW-INSTALL.md).
+
 - Local XAMPP: keep the project-root `.htaccess` with `RewriteBase "/Super market/"` and the existing redirect. No cPanel PHP handler belongs in that file.
 - Hosting shown in the screenshot: use the rewrite/security section from `cpanel-root.htaccess` in the hosting document-root `.htaccess`. It uses `RewriteBase /` and internal rewrites without an external redirect. Preserve the server's current cPanel-generated PHP handler block. Do not upload the local project-root `.htaccess` over it.
 - The Laravel `public/.htaccess` has been restored exactly from pre-update commit `c25ec3e`. Keep the upload `storage/app/public/.htaccess` static-file protection when deploying. The cPanel template allows `/storage/...` to rewrite into public uploads while private storage remains outside that mapping.

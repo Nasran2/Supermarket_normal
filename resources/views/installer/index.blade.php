@@ -92,13 +92,14 @@
                 </section>
                 <section class="panel" id="database">
                     <h2>MySQL or MariaDB database</h2>
-                    <p>Create an empty database in your hosting panel first. Use a database user with permission to create tables.</p>
+                    <p>In cPanel, open Database Wizard (or MySQL Database Wizard), create an empty database and a database user, then assign that user to the database with ALL PRIVILEGES.</p>
+                    <p>Enter those details below. Setup checks the connection, creates the tables and saves your configuration automatically. No SQL import or terminal commands are needed.</p>
                     <div class="fields">
-                        <label>Host<input name="db_host" value="{{ old('db_host', 'localhost') }}" required maxlength="255"></label>
-                        <label>Port<input name="db_port" type="number" value="{{ old('db_port', 3306) }}" min="1" max="65535" required></label>
-                        <label>Database name<input name="db_database" value="{{ old('db_database') }}" maxlength="64" required></label>
-                        <label>Database username<input name="db_username" value="{{ old('db_username') }}" maxlength="128" required></label>
-                        <label class="wide">Database password<input name="db_password" type="password" autocomplete="off" maxlength="255"></label>
+                        <label>Host<input name="db_host" value="{{ old('db_host', 'localhost') }}" required maxlength="255"><small>Usually localhost. Use the host address supplied by your hosting provider.</small></label>
+                        <label>Port<input name="db_port" type="number" value="{{ old('db_port', 3306) }}" min="1" max="65535" required><small>Usually 3306.</small></label>
+                        <label>Database name<input name="db_database" value="{{ old('db_database') }}" maxlength="64" placeholder="account_pos" required><small>Use the full name shown in cPanel, including its account prefix.</small></label>
+                        <label>Database username<input name="db_username" value="{{ old('db_username') }}" maxlength="128" placeholder="account_posuser" required><small>Use the full database username, including its account prefix.</small></label>
+                        <label class="wide">Database password<input name="db_password" type="password" autocomplete="off" maxlength="255"><small>The password you created for the database user. Your POS sign-in password is set separately below.</small></label>
                     </div>
                 </section>
                 <section class="panel" id="account">
